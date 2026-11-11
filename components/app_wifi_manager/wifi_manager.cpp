@@ -2,17 +2,13 @@
 
 namespace app::wm
 {
-    constexpr auto WM_LOG_LEVEL = static_cast<esp_log_level_t>(CONFIG_APP_WM_LOG_LEVEL);
-
     static_assert(sizeof(((wifi_ap_config_t *)0)->ssid) == (app::wm::SSID_BUF_SIZE - 1));
     static_assert(sizeof(((wifi_ap_config_t *)0)->password) == app::wm::PASS_BUF_SIZE);
 
     void apply_log_level()
     {
-        if (-1 < WM_LOG_LEVEL)
-        {
-            esp_log_level_set(TAG, WM_LOG_LEVEL);
-        }
+        esp_log_level_set(
+            TAG, app::cmn::resolve_log_level(CONFIG_APP_WM_LOG_LEVEL));
     }
 
     WifiManager::WifiManager(const app::cfg::ConfigStore &store, app::sm::StateMachine &sm)

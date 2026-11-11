@@ -2,14 +2,10 @@
 
 namespace app::cfg
 {
-    constexpr auto CS_LOG_LEVEL = static_cast<esp_log_level_t>(CONFIG_APP_CS_LOG_LEVEL);
-
     void apply_log_level()
     {
-        if (-1 < CS_LOG_LEVEL)
-        {
-            esp_log_level_set(TAG, CS_LOG_LEVEL);
-        }
+        esp_log_level_set(
+            TAG, app::cmn::resolve_log_level(CONFIG_APP_CS_LOG_LEVEL));
     }
 
     ConfigStore::ConfigStore()

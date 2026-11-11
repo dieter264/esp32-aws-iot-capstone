@@ -16,15 +16,12 @@
 
 namespace app::modbus::bus
 {
-    constexpr auto TAG              = "app_modbus_bus";
-    constexpr auto MD_BUS_LOG_LEVEL = static_cast<esp_log_level_t>(CONFIG_APP_MODBUS_BUS_LOG_LEVEL);
+    constexpr auto TAG = "app_modbus_bus";
 
     void apply_log_level()
     {
-        if (-1 < MD_BUS_LOG_LEVEL)
-        {
-            esp_log_level_set(TAG, MD_BUS_LOG_LEVEL);
-        }
+        esp_log_level_set(
+            TAG, app::cmn::resolve_log_level(CONFIG_APP_MODBUS_BUS_LOG_LEVEL));
     }
 
     struct ModbusBus::State

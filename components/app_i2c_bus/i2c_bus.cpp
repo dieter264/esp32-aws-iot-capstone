@@ -7,17 +7,14 @@
 
 namespace app::i2c::bus
 {
-    constexpr auto TAG               = "app_i2c_bus";
-    constexpr auto I2C_BUS_LOG_LEVEL = static_cast<esp_log_level_t>(CONFIG_APP_I2C_BUS_LOG_LEVEL);
-    constexpr auto SDA_IO_PIN        = static_cast<gpio_num_t>(CONFIG_APP_I2C_BUS_SDA);
-    constexpr auto SCL_IO_PIN        = static_cast<gpio_num_t>(CONFIG_APP_I2C_BUS_SCL);
+    constexpr auto TAG        = "app_i2c_bus";
+    constexpr auto SDA_IO_PIN = static_cast<gpio_num_t>(CONFIG_APP_I2C_BUS_SDA);
+    constexpr auto SCL_IO_PIN = static_cast<gpio_num_t>(CONFIG_APP_I2C_BUS_SCL);
 
     void apply_log_level()
     {
-        if (-1 < I2C_BUS_LOG_LEVEL)
-        {
-            esp_log_level_set(TAG, I2C_BUS_LOG_LEVEL);
-        }
+        esp_log_level_set(
+            TAG, app::cmn::resolve_log_level(CONFIG_APP_I2C_BUS_LOG_LEVEL));
     }
 
     struct I2cBus::State

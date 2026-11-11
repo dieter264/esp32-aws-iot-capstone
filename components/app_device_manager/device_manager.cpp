@@ -2,14 +2,10 @@
 
 namespace app::dm
 {
-    constexpr auto DM_LOG_LEVEL = static_cast<esp_log_level_t>(CONFIG_APP_DM_LOG_LEVEL);
-
     void apply_log_level()
     {
-        if (-1 < DM_LOG_LEVEL)
-        {
-            esp_log_level_set(TAG, DM_LOG_LEVEL);
-        }
+        esp_log_level_set(
+            TAG, app::cmn::resolve_log_level(CONFIG_APP_DM_LOG_LEVEL));
 
         app::i2c::bus::apply_log_level();
         app::i2c::bme280::apply_log_level();

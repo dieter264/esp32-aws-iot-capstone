@@ -2,8 +2,6 @@
 
 namespace app::https
 {
-    constexpr auto HTTPS_LOG_LEVEL = static_cast<esp_log_level_t>(CONFIG_APP_HTTPS_LOG_LEVEL);
-
     extern const unsigned char SERVER_CERT_START[] asm("_binary_server_crt_start");
     extern const unsigned char SERVER_CERT_END[] asm("_binary_server_crt_end");
     extern const unsigned char SERVER_KEY_START[] asm("_binary_server_key_start");
@@ -11,10 +9,8 @@ namespace app::https
 
     void apply_log_level()
     {
-        if (-1 < HTTPS_LOG_LEVEL)
-        {
-            esp_log_level_set(TAG, HTTPS_LOG_LEVEL);
-        }
+        esp_log_level_set(
+            TAG, app::cmn::resolve_log_level(CONFIG_APP_HTTPS_LOG_LEVEL));
     }
 
     struct HttpsServer::State
@@ -44,6 +40,12 @@ namespace app::https
             .method   = HTTP_POST,
             .handler  = uriHandlerPostOtaStart,
             .user_ctx = nullptr};
+
+        httpd_uri_t httpUriPostRestart{
+            .uri      = "/restart",
+            .method   = HTTP_POST,
+            .handler  = uriHandlerPostRestart,
+            .user_ctx = nullptr};
     };
 
     HttpsServer::HttpsServer(app::cfg::ConfigStore &store, app::sm::StateMachine &sm)
@@ -53,6 +55,7 @@ namespace app::https
         state_->httpUriPostCfg.user_ctx      = this;
         state_->httpUriGetStat.user_ctx      = this;
         state_->httpUriPostOtaStart.user_ctx = this;
+        state_->httpUriPostRestart.user_ctx  = this;
     }
 
     HttpsServer::~HttpsServer()
@@ -75,6 +78,7 @@ namespace app::https
         sslConf.servercert_len     = SERVER_CERT_END - SERVER_CERT_START;
         sslConf.prvtkey_pem        = SERVER_KEY_START;
         sslConf.prvtkey_len        = SERVER_KEY_END - SERVER_KEY_START;
+        sslConf.port_secure        = CONFIG_APP_HTTPS_SERVER_PORT;
 
         esp_err_t ret = ESP_FAIL;
 
@@ -128,6 +132,23 @@ namespace app::https
             return ret;
         }
 
+        LOGD_CALL(TAG, ret, httpd_register_uri_handler,
+                  (state_->httpsServer, &(state_->httpUriPostRestart)),
+                  "URI handler 'POST /restart' registered");
+
+        if (ESP_OK != ret)
+        {
+            fini();
+            return ret;
+        }
+
+        LOGD_CALL(TAG, ret, init_mdns_service, (), "mDNS service created");
+        if (ESP_OK != ret)
+        {
+            fini();
+            return ret;
+        }
+
         isInitialized_ = true;
         ESP_LOGD(TAG, "HTTPS Server initialized");
         return ESP_OK;
@@ -135,6 +156,8 @@ namespace app::https
 
     void HttpsServer::fini()
     {
+        fini_mdns_service();
+
         if (nullptr != state_->httpsServer)
         {
             httpd_ssl_stop(state_->httpsServer);
@@ -168,5 +191,35 @@ namespace app::https
     app::sm::StateMachine &HttpsServer::getStateMachine()
     {
         return stateMachine_;
+    }
+
+    esp_err_t HttpsServer::init_mdns_service()
+    {
+        const auto len = strlen(CONFIG_APP_HTTPS_MDNS_HOSTNAME);
+        configASSERT(1u <= len && 63u >= len);
+
+        LOGD_CALL_RET_ON_ERR(TAG, mdns_init, (),
+                             "mDNS initialized");
+
+        const auto hostname = CONFIG_APP_HTTPS_MDNS_HOSTNAME;
+        LOGD_CALL_RET_ON_ERR(TAG, mdns_hostname_set,
+                             (hostname),
+                             "mDNS hostname set to: '%s'", hostname);
+
+        const auto port = CONFIG_APP_HTTPS_SERVER_PORT;
+        LOGD_CALL_RET_ON_ERR(TAG, mdns_service_add_for_host,
+                             (NULL, "_https", "_tcp", hostname, port, NULL, 0),
+                             "mDNS port set to: %" PRIu16, port);
+
+        ESP_LOGI(TAG, "mDNS hostname=%s, service=_https, protocol=_tcp, port=%u",
+                 hostname, port);
+
+        return ESP_OK;
+    }
+
+    void HttpsServer::fini_mdns_service()
+    {
+        mdns_free();
+        ESP_LOGD(TAG, "mDNS service removed");
     }
 }

@@ -49,7 +49,7 @@ ota-server/
 │   └── key.pem
 └── bin/
     ├── .gitkeep
-    └── firmware-v0.4.bin
+    └── firmware-v0.5.bin
 ```
 
 **Note:** The certificate files and firmware binaries are generated locally and must not be committed to Git.
@@ -157,12 +157,14 @@ idf.py build
 The project build copies the application binary to a versioned OTA filename such as:
 
 ```text
-ota-server/bin/firmware-v0.4.bin
+ota-server/bin/firmware-v0.5.bin
 ```
 
 Filenames use `v` followed by `FIRMWARE_VERSION` from `firmware.hpp`.
 
 When changing `FIRMWARE_VERSION`, a normal build is sufficient. The top-level CMake file registers `firmware.hpp` as a CMake configure dependency, so the versioned OTA binary name is updated automatically.
+
+<a id="migration-v04" name="migration-v04"></a>
 
 ### Migrating to v0.4
 
@@ -178,7 +180,7 @@ Factory and OTA application slots remain 4 MiB, as in v0.3; v0.1 used 2 MiB slot
 
 Existing NVS data is not migrated to the new location. Record the device configuration before flashing and reprovision it afterwards.
 
-For a board with Secure Boot and Flash Encryption disabled, activate ESP-IDF v6.1, complete the [device HTTPS certificate setup](../README.md#61-create-the-devices-https-certificate), and run these commands from the project root with the board connected over USB:
+For a board with Secure Boot and Flash Encryption disabled, activate ESP-IDF v6.1, complete the [device HTTPS certificate setup (project README, section 6.1)](../README.md#https-certificate), and run these commands from the project root with the board connected over USB:
 
 ```bash
 idf.py build
@@ -187,7 +189,11 @@ idf.py flash monitor
 
 This flashes the bootloader, partition table, initial OTA data, and application. To provision hardware security instead, follow [ESP32-S3 Hardware Security](../docs/ESP32-S3_HARDWARE_SECURITY.md) from a fresh, flash-erased board.
 
-Once the device has the v0.4 layout, use the application-only OTA workflow below for subsequent updates that keep the same layout.
+<a id="migration-v05" name="migration-v05"></a>
+
+### Migrating to v0.5
+
+v0.5 retains the v0.4 partition layout and persisted configuration format. Once the device has the v0.4 layout, use the application-only OTA workflow below for subsequent updates that keep the same layout. Keep the existing hardware-security settings and signing keys where enabled. mDNS hostname access does not require replacing the device HTTPS certificate. For certificate-validated hostname access, the certificate must cover the configured `.local` name; see [HTTPS Server Identity](../docs/HTTPS_SERVER_IDENTITY.md).
 
 Example workflow:
 
@@ -234,19 +240,19 @@ ss -lntp | grep 8443
 The OTA URL has this form:
 
 ```text
-https://<OTA_SERVER_IP>:8443/bin/firmware-v0.4.bin
+https://<OTA_SERVER_IP>:8443/bin/firmware-v0.5.bin
 ```
 
 Example:
 
 ```text
-https://192.168.178.68:8443/bin/firmware-v0.4.bin
+https://192.168.178.68:8443/bin/firmware-v0.5.bin
 ```
 
 From another terminal on the development machine or VM, verify that the file is served:
 
 ```bash
-curl -f -k https://192.168.178.68:8443/bin/firmware-v0.4.bin -o /dev/null
+curl -f -k https://192.168.178.68:8443/bin/firmware-v0.5.bin -o /dev/null
 ```
 
 Expect a successful transfer with curl exit status zero. The transferred size depends on the built image. The `-f` option makes HTTP errors, such as a missing binary, fail the check.
@@ -266,13 +272,13 @@ The general access procedure for the ESP32 configuration page is described in th
 Use:
 
 ```text
-https://<OTA_SERVER_IP>:8443/bin/firmware-v0.4.bin
+https://<OTA_SERVER_IP>:8443/bin/firmware-v0.5.bin
 ```
 
 Example:
 
 ```text
-https://192.168.178.68:8443/bin/firmware-v0.4.bin
+https://192.168.178.68:8443/bin/firmware-v0.5.bin
 ```
 
 The OTA server IP must match the `subjectAltName` in the generated server certificate.
@@ -286,7 +292,7 @@ subjectAltName = IP:192.168.178.68
 then the OTA URL must use:
 
 ```text
-https://192.168.178.68:8443/bin/firmware-v0.4.bin
+https://192.168.178.68:8443/bin/firmware-v0.5.bin
 ```
 
 Using another IP address or a hostname will cause TLS server certificate verification to fail.
@@ -395,7 +401,7 @@ Useful checks:
 
 ```bash
 ss -lntp | grep 8443
-curl -f -k https://<OTA_SERVER_IP>:8443/bin/firmware-v0.4.bin -o /dev/null
+curl -f -k https://<OTA_SERVER_IP>:8443/bin/firmware-v0.5.bin -o /dev/null
 ```
 
 ### TLS certificate verification fails
@@ -409,7 +415,7 @@ The OTA URL does not match the certificate subjectAltName.
 Example:
 
 ```text
-OTA URL: https://192.168.178.68:8443/bin/firmware-v0.4.bin
+OTA URL: https://192.168.178.68:8443/bin/firmware-v0.5.bin
 Certificate: subjectAltName = IP:192.168.178.68
 ```
 

@@ -12,15 +12,12 @@
 
 namespace app::onewire::bus
 {
-    constexpr auto TAG                   = "app_1wire_bus";
-    constexpr auto ONEWIRE_BUS_LOG_LEVEL = static_cast<esp_log_level_t>(CONFIG_APP_ONEWIRE_BUS_LOG_LEVEL);
+    constexpr auto TAG = "app_1wire_bus";
 
     void apply_log_level()
     {
-        if (-1 < ONEWIRE_BUS_LOG_LEVEL)
-        {
-            esp_log_level_set(TAG, ONEWIRE_BUS_LOG_LEVEL);
-        }
+        esp_log_level_set(
+            TAG, app::cmn::resolve_log_level(CONFIG_APP_ONEWIRE_BUS_LOG_LEVEL));
     }
 
     struct OneWireBus::State

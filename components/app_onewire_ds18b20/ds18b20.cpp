@@ -2,14 +2,10 @@
 
 namespace app::onewire::ds18b20
 {
-    constexpr auto DS18B20_LOG_LEVEL = static_cast<esp_log_level_t>(CONFIG_APP_ONEWIRE_DS18B20_LOG_LEVEL);
-
     void apply_log_level()
     {
-        if (-1 < DS18B20_LOG_LEVEL)
-        {
-            esp_log_level_set(TAG, DS18B20_LOG_LEVEL);
-        }
+        esp_log_level_set(
+            TAG, app::cmn::resolve_log_level(CONFIG_APP_ONEWIRE_DS18B20_LOG_LEVEL));
     }
 
     Ds18b20::Ds18b20(app::cfg::ConfigStore &store,

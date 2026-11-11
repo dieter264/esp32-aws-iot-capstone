@@ -15,7 +15,8 @@ namespace app::https
             httpd_resp_set_status(req, "401 UNAUTHORIZED");
             httpd_resp_set_hdr(req, "Connection", "keep-alive");
             httpd_resp_set_hdr(req, "WWW-Authenticate", "Basic realm=\"ESP32 Admin\"");
-            return httpd_resp_send(req, NULL, 0);
+            httpd_resp_send(req, NULL, 0);
+            return ESP_ERR_NOT_ALLOWED;
         }
 
         auto authCreds = std::make_unique<char[]>(authCredsCap);
@@ -29,7 +30,8 @@ namespace app::https
             httpd_resp_set_status(req, "401 UNAUTHORIZED");
             httpd_resp_set_hdr(req, "Connection", "keep-alive");
             httpd_resp_set_hdr(req, "WWW-Authenticate", "Basic realm=\"ESP32 Admin\"");
-            return httpd_resp_send(req, NULL, 0);
+            httpd_resp_send(req, NULL, 0);
+            return ESP_ERR_NOT_ALLOWED;
         }
 
         auto *httpsServer = static_cast<HttpsServer *>(req->user_ctx);

@@ -2,14 +2,10 @@
 
 namespace app::ota
 {
-    constexpr auto OM_LOG_LEVEL = static_cast<esp_log_level_t>(CONFIG_APP_OM_LOG_LEVEL);
-
     void apply_log_level()
     {
-        if (-1 < OM_LOG_LEVEL)
-        {
-            esp_log_level_set(TAG, OM_LOG_LEVEL);
-        }
+        esp_log_level_set(
+            TAG, app::cmn::resolve_log_level(CONFIG_APP_OM_LOG_LEVEL));
     }
 
     OtaManager::OtaManager(const app::cfg::ConfigStore &cs, app::sm::StateMachine &sm)

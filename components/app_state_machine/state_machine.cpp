@@ -1,21 +1,19 @@
 #include "esp_check.h"
 #include "esp_event.h"
+#include "app/cmn/log.hpp"
 #include "app/cmn/mutex.hpp"
 #include "app/sm/state_machine.hpp"
 
 namespace app::sm
 {
-    constexpr auto TAG          = "app_state_machine";
-    constexpr auto SM_LOG_LEVEL = static_cast<esp_log_level_t>(CONFIG_APP_SM_LOG_LEVEL);
+    constexpr auto TAG = "app_state_machine";
 
     ESP_EVENT_DEFINE_BASE(APP_EVENT);
 
     void apply_log_level()
     {
-        if (-1 < SM_LOG_LEVEL)
-        {
-            esp_log_level_set(TAG, SM_LOG_LEVEL);
-        }
+        esp_log_level_set(
+            TAG, app::cmn::resolve_log_level(CONFIG_APP_SM_LOG_LEVEL));
     }
 
     struct StateMachine::State

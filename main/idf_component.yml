@@ -17,3 +17,4 @@ dependencies:
   espressif/mqtt: '*'
   espressif/onewire_bus: '*'
   espressif/esp-modbus: '*'
+  espressif/mdns: '*'

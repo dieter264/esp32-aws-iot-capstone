@@ -13,6 +13,8 @@ The project is intentionally structured as a set of small ESP-IDF components wit
 The ESP32 starts in a mode that provides a SoftAP and an HTTPS configuration page.  
 The configuration page is used to provision Wi-Fi STA credentials and runtime settings for the sensors, SNTP, MQTT, and OTA functionality.
 
+In v0.5, the default configuration URL is `https://esp32-cistern-monitor.local/config`. The HTTPS component owns the mDNS responder and advertises its configured listening port as `_https._tcp`. Hostname and port are build-time settings.
+
 After Wi-Fi STA connectivity is available, the device can synchronize time using SNTP, publish enabled sensor values via MQTT over TLS, and download OTA firmware updates from a local or remote HTTPS server.
 
 The main runtime concept is event-based interaction between components:
@@ -32,6 +34,9 @@ Config update events
 
 OTA request events
 - trigger HTTPS OTA update handling
+
+Restart request events
+- notify the supervisor to shut down components and restart the device
 ```
 
 Shared runtime state is collected in the StateMachine component.  
@@ -133,7 +138,11 @@ It updates Wi-Fi runtime status and posts events when network availability chang
 HTTPS configuration and status web server.
 
 This component serves the local configuration/status page over HTTPS.  
-It accepts configuration updates, displays current runtime status, shows firmware metadata, and provides the user interface for triggering OTA updates.
+It accepts configuration updates, displays current runtime status, shows firmware metadata, and provides the user interface for triggering OTA updates and restarting the device.
+
+Configuration, status, OTA, and restart endpoints require HTTPS Basic authentication. Requests with missing or invalid credentials receive a `401 Unauthorized` response and stop before accessing protected data or performing the requested action.
+
+It also owns mDNS hostname resolution and HTTPS service advertisement. The listening and advertised ports use the same menuconfig setting.
 
 ### app_i2c_bus
 
@@ -212,7 +221,9 @@ It verifies the TLS server certificate using the configured OTA server certifica
 
 ## 5. SDK configuration
 
-The project uses `sdkconfig.defaults` to document and preserve the important ESP-IDF configuration choices required for this firmware.
+Chapters 5 and 6 describe the default build **without Secure Boot, Flash Encryption, or NVS Encryption**. The project uses [sdkconfig.defaults](./sdkconfig.defaults) for the ESP32-S3 N16R8 board settings. ESP-IDF defaults leave these security features and application signing disabled. HTTPS and MQTT/OTA TLS certificate verification remain enabled.
+
+No manual SDK menuconfig changes are required for this default build. For the build with hardware security, follow [ESP32-S3 Hardware Security](./docs/ESP32-S3_HARDWARE_SECURITY.md), which adds the security settings and provisioning steps to this baseline.
 
 The most relevant settings are:
 
@@ -220,23 +231,19 @@ The most relevant settings are:
 ESP32-S3 target
 16 MB flash size
 custom partition table
+partition table offset 0xb000 (44 KB)
 OTA-capable partition layout
 octal 80 MHz PSRAM
+Secure Boot, application signing, Flash Encryption, and NVS Encryption disabled
 DHCP-provided NTP server support
 SNTP server count set to 3
 development log level
 application-wide log-level control
 ```
 
-Before configuring the target or running the setup flow below, activate the ESP-IDF v6.1 environment and [create the device's HTTPS certificate and key](#61-create-the-devices-https-certificate). CMake requires those files even when setting the target for the first time.
+Before configuring the target or running the setup flow below, activate the ESP-IDF v6.1 environment and [create the HTTPS certificate and key (section 6.1)](#https-certificate). CMake requires those files even when setting the target for the first time.
 
-The project expects the ESP-IDF target to be configured as:
-
-```bash
-idf.py set-target esp32s3
-```
-
-Important project defaults are kept in:
+All necessary project defaults are kept in:
 
 ```text
 sdkconfig.defaults
@@ -244,16 +251,7 @@ sdkconfig.defaults
 
 This makes the project easier to reproduce on a fresh checkout.
 
-A typical setup flow is:
-
-```bash
-idf.py set-target esp32s3
-idf.py reconfigure
-idf.py build
-```
-
-The generated `sdkconfig` file is local build output and may contain machine-specific or temporary settings.  
-The intended persistent project defaults should be maintained in `sdkconfig.defaults`.
+The generated `sdkconfig` file is local build output and may contain machine-specific or temporary settings. Existing values in that file take precedence over `sdkconfig.defaults`; `idf.py reconfigure` does not reset a previously configured secure build to this baseline. Use `idf.py menuconfig` to inspect or change an existing configuration.
 
 The partition table is configured for 16 MB flash and OTA testing.  
 The application uses a factory partition and OTA application partitions so that firmware updates can be downloaded, verified, and activated.
@@ -262,33 +260,38 @@ PSRAM is enabled because the firmware uses several memory-intensive components, 
 
 SNTP DHCP NTP support is enabled so the firmware can use NTP servers provided by the local router in addition to statically configured NTP servers.
 
-Project-specific `menuconfig` options provide component log-level overrides, initial sensor enablement, sensor defaults, and I2C, 1-Wire, and Modbus bus settings.
+Project-specific `menuconfig` options provide the HTTPS hostname and port, component log-level overrides, initial sensor enablement, sensor defaults, and I2C, 1-Wire, and Modbus bus settings.
+
+Under **Application Configuration**, `CONFIG_APP_GLOBAL_LOG_LEVEL` supplies the level for application components whose override is `-1`. An explicit component override from `0` to `5` takes precedence. This setting applies to application tags, including `main`; ESP-IDF and third-party libraries use the SDK logging settings. For example, set `CONFIG_LOG_DEFAULT_LEVEL=3` for quiet SDK/library logs and `CONFIG_APP_GLOBAL_LOG_LEVEL=4` for application Debug logs. Keep `CONFIG_LOG_MAXIMUM_LEVEL` at least as high as the most detailed level you want to use (`4` for Debug or `5` for Verbose).
 
 ## 6. Build and flash
 
 The project uses ESP-IDF v6.1 and targets ESP32-S3.
 
+<a id="https-certificate" name="https-certificate"></a>
+
 ### 6.1 Create the device's HTTPS certificate
 
-The ESP32's configuration server embeds a local certificate and private key at build time. On a fresh checkout, generate them once from the project root:
+The ESP32's configuration server embeds a certificate and private key at build time. For the default development setup, create a minimal self-signed certificate once from the project root:
 
 ```bash
 mkdir -p components/app_https_server/certs
-openssl req -x509 -newkey rsa:2048 -sha256 -days 3650 -nodes \
+openssl req -x509 -newkey rsa:2048 -days 3650 -nodes \
   -keyout components/app_https_server/certs/server.key \
   -out components/app_https_server/certs/server.crt \
-  -subj "/CN=192.168.4.1" \
-  -addext "subjectAltName = IP:192.168.4.1"
+  -subj "/CN=esp32-config"
 chmod 600 components/app_https_server/certs/server.key
 ```
 
 Reuse existing files for later builds; running this command again replaces them. These development credentials are ignored by Git and must not be committed. This pair belongs to the ESP32's HTTPS configuration server; the MQTT broker and OTA test server use their own certificates, described in their setup guides.
 
-The certificate is self-signed, so the browser will still require you to accept it for the local configuration page.
+This certificate is sufficient to run HTTPS and access the server through its mDNS hostname. The browser will show a certificate warning in this basic development setup. mDNS itself does not require a SAN or a certificate change when the hostname changes.
+
+For certificate-validated HTTPS access and protection against an impersonating replacement board, follow [HTTPS Server Identity](./docs/HTTPS_SERVER_IDENTITY.md). That setup requires a SAN matching the hostname or IP used in the URL and client trust in the intended certificate or issuing CA. It applies to builds with or without hardware security.
 
 ### 6.2 Build and flash
 
-The standard workflow below assumes Secure Boot and Flash Encryption are disabled. To enable Secure Boot v2, Release-mode Flash Encryption, and NVS Encryption, follow [ESP32-S3 Hardware Security](./docs/ESP32-S3_HARDWARE_SECURITY.md) before flashing. The same partition table supports both SDK configurations.
+The standard workflow below uses the build without hardware security configured in chapter 5. To enable Secure Boot v2, Release-mode Flash Encryption, and NVS Encryption, follow [ESP32-S3 Hardware Security](./docs/ESP32-S3_HARDWARE_SECURITY.md) before flashing. The same partition table supports both SDK configurations.
 
 Typical build command from the project root:
 
@@ -299,7 +302,7 @@ idf.py build
 In addition to the normal build output, the completed build copies the application image to:
 
 ```text
-build/firmware-v0.4.bin
+build/firmware-v0.5.bin
 ```
 
 Filenames use `v` followed by `FIRMWARE_VERSION` from [firmware.hpp](./components/app_cmn/include/app/cfg/firmware.hpp).
@@ -312,7 +315,9 @@ Typical flash and monitor command:
 idf.py flash monitor
 ```
 
-The partition table uses 4 MiB factory and OTA application slots. Devices running v0.1 or v0.3 need a full USB flash to adopt the v0.4 layout: the partition table and NVS offsets changed, even for boards already using 4 MiB application slots. An application-only OTA update cannot perform this migration. Record existing configuration before flashing and reprovision it afterwards; see the [OTA migration notes](./ota-server/README.md#migrating-to-v04). For hardware security provisioning, follow the security guide from a fresh, flash-erased board.
+The partition table uses 4 MiB factory and OTA application slots. Devices running v0.1 or v0.3 need a full USB flash to adopt the v0.4 layout: the partition table and NVS offsets changed, even for boards already using 4 MiB application slots. An application-only OTA update cannot perform this migration. Record existing configuration before flashing and reprovision it afterwards; see [OTA server README, section 5, “Migrating to v0.4”](./ota-server/README.md#migration-v04). For hardware security provisioning, follow the security guide from a fresh, flash-erased board.
+
+v0.5 retains the v0.4 partition layout and persisted configuration format. Devices already running v0.4 can use the existing OTA workflow, retaining their hardware-security settings and signing keys where enabled. Certificate-validated hostname access also requires a device HTTPS certificate covering the configured `.local` hostname; see [OTA server README, section 5, “Migrating to v0.5”](./ota-server/README.md#migration-v05).
 
 Firmware metadata is embedded into the application and displayed on the HTTPS status/configuration page.
 
@@ -332,10 +337,14 @@ Runtime configuration is performed through the ESP32 HTTPS configuration page.
 After flashing and starting the ESP32:
 
 1. Connect your computer or phone to the Wi-Fi network `esp-ssid` using the password `password$1`.
-2. Open `https://192.168.4.1/config` in a web browser.
+2. Open `https://esp32-cistern-monitor.local/config` in a web browser. The minimal self-signed certificate from section 6.1 produces a browser warning; the basic development workflow proceeds through that warning.
 3. Sign in with the username `user` and password `password$1`.
 
-The browser may display a certificate warning because the ESP32 uses a locally generated HTTPS certificate. Verify that the address is `192.168.4.1` before accepting the warning for this local connection.
+Use your configured hostname if different. The client must support `.local` mDNS resolution. Direct SoftAP access at `https://192.168.4.1/config` is also available. If the HTTPS port differs from 443, include it explicitly, for example `https://esp32-cistern-monitor.local:8443/config`; service advertisement does not change the port a browser uses for a typed URL.
+
+mDNS can resolve the hostname on both the SoftAP and STA networks when their predefined interfaces are enabled under **Component config > mDNS > MDNS Predefined interfaces**. STA access requires the client to be on a network that can reach the device and supports mDNS multicast.
+
+For verified device identity without bypassing certificate warnings, complete [HTTPS Server Identity](./docs/HTTPS_SERVER_IDENTITY.md), including the matching SAN and client-trust setup, before entering credentials.
 
 These are the firmware's build-time defaults. They can be changed through `idf.py menuconfig` under **Application Configuration > Wifi Manager** and **Application Configuration > HTTPS Server**.
 
@@ -355,6 +364,8 @@ OTA URL and OTA server certificate
 I2C GPIOs, the 1-Wire GPIO, and Modbus UART/RS-485 settings are build-time options under **Application Configuration** in `idf.py menuconfig`. The device also exposes current component status, active-device state, sensor readings, and firmware metadata.
 
 With fresh NVS configuration and the default build settings, all sensors are disabled. Enable the connected sensors on the configuration page and, for the DS18B20, enter its 64-bit ROM address. Existing NVS settings are loaded on subsequent boots.
+
+Save any pending configuration changes before clicking **Restart**. The device restarts using its saved configuration. If connected through the SoftAP, reconnect to the AP and reload the page once the device has restarted.
 
 ## 8. MQTT test setup
 
@@ -402,12 +413,18 @@ trigger and verify an OTA update
 
 The current firmware includes optional Secure Boot v2, Release-mode Flash Encryption, and Flash Encryption-based NVS key protection. SDK configuration selects the unsecured or secured workflow described in [ESP32-S3 Hardware Security](./docs/ESP32-S3_HARDWARE_SECURITY.md).
 
+v0.5 adds mDNS hostname resolution and HTTPS service advertisement, with a build-time hostname and listening port, a **Restart** button, and application logging controls separate from SDK logging. It also fixes Basic authentication denial handling: missing or invalid credentials now stop protected handlers after the `401 Unauthorized` response. mDNS discovery, browser certificate validation, restart, and denied authentication have been tested on the target setup.
+
 Verified so far:
 
 ```text
 build and flash
 SoftAP visibility
 HTTPS configuration/status page
+mDNS hostname resolution and HTTPS service discovery
+browser certificate validation for the configured .local hostname
+Restart button with manual AP reconnection and page reload
+rejection of requests with missing or invalid HTTPS credentials
 NVS-backed configuration persistence
 BME280 sampling
 DS18B20 sampling over 1-Wire
@@ -441,6 +458,9 @@ no MQTT username/password support
 no direct AWS IoT Core connectivity
 no MQTT client-certificate or private-key authentication
 OTA test setup uses a local development HTTPS server
+no factory reset control
+no automatic OTA rollback or startup confirmation
+no migration between incompatible persisted configuration formats
 ```
 
 Hardware security is opt-in; `sdkconfig.defaults` does not enable it. Once activated, security eFuses cannot be reset by changing SDK settings. JTAG debugging is disabled on the secured board, and later serial updates require the retained host key and a pre-encrypted image.

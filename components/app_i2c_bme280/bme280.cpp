@@ -2,16 +2,13 @@
 
 namespace app::i2c::bme280
 {
-    constexpr auto BME280_LOG_LEVEL        = static_cast<esp_log_level_t>(CONFIG_APP_BME280_LOG_LEVEL);
     constexpr auto BME280_CHIP_ID          = static_cast<uint8_t>(0x60);
     constexpr auto BME280_CHIP_ID_REGISTER = static_cast<uint8_t>(0xD0);
 
     void apply_log_level()
     {
-        if (-1 < BME280_LOG_LEVEL)
-        {
-            esp_log_level_set(TAG, BME280_LOG_LEVEL);
-        }
+        esp_log_level_set(
+            TAG, app::cmn::resolve_log_level(CONFIG_APP_BME280_LOG_LEVEL));
     }
 
     static int16_t sign_extend_16(uint16_t x, uint8_t nBits)

@@ -29,7 +29,7 @@ namespace app::https
 
         ~HttpsServer();
 
-        HttpsServer(const HttpsServer &) = delete;
+        HttpsServer(const HttpsServer &)            = delete;
         HttpsServer &operator=(const HttpsServer &) = delete;
 
         /** Starts the TLS server and registers all endpoints. Idempotent after success. */
@@ -56,5 +56,8 @@ namespace app::https
         app::sm::StateMachine &stateMachine_;
         struct State;
         std::unique_ptr<State> state_;
+
+        esp_err_t init_mdns_service();
+        void fini_mdns_service();
     };
 }

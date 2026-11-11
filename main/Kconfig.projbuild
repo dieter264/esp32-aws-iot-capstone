@@ -1,9 +1,13 @@
 menu "Application Configuration"
 
-    config APP_LOG_GLOBAL_LEVEL
-        int "Global log level (0=NONE..5=VERBOSE)"
+    config APP_GLOBAL_LOG_LEVEL
+        int "Global application log level (0=NONE..5=VERBOSE)"
         range 0 5
         default 3
+        help
+            Default level for application components whose log-level override
+            is -1. Does not change ESP-IDF or third-party library log levels.
+            Messages above CONFIG_LOG_MAXIMUM_LEVEL are excluded from the build.
 
     rsource "../components/app_config_store/Kconfig.app"
     rsource "../components/app_device_manager/Kconfig.app"

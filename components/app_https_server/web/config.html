@@ -378,6 +378,7 @@
             <button type="submit">Save Configuration</button>
             <button type="button" id="reloadBtn">Reload Current Values</button>
             <button type="button" id="otaBtn">Start OTA</button>
+            <button type="button" id="restartBtn">Restart</button>
         </div>
     </form>
 
@@ -561,7 +562,7 @@
                             setText('otaStatus', 'failed: ' + (data.ota_status.error_status || 'unknown'), 'err');
                             break;
                         case 'RESTART_PENDING':
-                            setText('otaStatus', 'successful, reboot pending', 'ok');
+                            setText('otaStatus', 'successful, restart pending', 'ok');
                             break;
                         default:
                             setText('otaStatus', 'unknown');
@@ -681,6 +682,27 @@
             }
         }
 
+        async function restart() {
+            try {
+                setText('infoStatus', 'Restarting...', '');
+
+                const response = await fetch('/restart', {
+                    method: 'POST',
+                    cache: 'no-store'
+                });
+
+                if (!response.ok) {
+                    const msg = await response.text();
+                    throw new Error('POST /restart failed with HTTP ' + response.status + (msg ? ': ' + msg : ''));
+                }
+
+                setText('infoStatus', 'Restart requested. Reconnect to AP and reload this page once the device has restarted.', 'ok');
+            }
+            catch (err) {
+                setText('infoStatus', 'Failed to restart: ' + err.message, 'err');
+            }
+        }
+
         document.getElementById('configForm').addEventListener('submit', function () {
             normalizeSntpStaticServers();
             setText('infoStatus', 'Submitting configuration...', '');
@@ -699,6 +721,7 @@
 
         document.getElementById('reloadBtn').addEventListener('click', loadStatus);
         document.getElementById('otaBtn').addEventListener('click', startOTA);
+        document.getElementById('restartBtn').addEventListener('click', restart);
 
         window.addEventListener('load', function () {
             updateSntpControls();

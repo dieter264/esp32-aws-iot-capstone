@@ -1,6 +1,6 @@
 # ESP32-S3 Hardware Security
 
-Capstone v0.4 — Secure Storage & Trusted Boot
+Capstone v0.5 — Secure Storage & Trusted Boot
 
 Target: ESP32-S3 · ESP-IDF v6.1
 
@@ -23,7 +23,7 @@ Our principal requirements are:
 >
 > **Writing flash is not the same as running an attacker's firmware.** Secure Boot v2 and Flash Encryption are intended to prevent an attacker from installing and booting modified, unauthorized application code, assuming trusted keys and verified boot have not been compromised.
 
-## 2. Selected architecture for v0.4
+## 2. Selected architecture (introduced in v0.4)
 
 | Feature | Description |
 | :--- | :--- |
@@ -61,7 +61,7 @@ This arrangement protects the integrity of the *original* device's web page, but
 
 ## 3. Prepare the board and signed build
 
-Start with a fresh, flash-erased ESP32-S3 with security eFuses unset. Activate ESP-IDF and run commands from the project root after creating the HTTPS certificate and key in [README 6.1](../README.md#61-create-the-devices-https-certificate).
+Start with a fresh, flash-erased ESP32-S3 with security eFuses unset. Activate ESP-IDF and run commands from the project root after creating the HTTPS certificate and key in the [README](../README.md#https-certificate), section **6.1**.
 
 > **Security eFuse changes are permanent.** Provision the encryption key before first secure boot. Back up both keys and retain them for later builds.
 
@@ -96,10 +96,12 @@ openssl genrsa -out security/secure_boot_v2/secure_boot_signing_key.pem 3072
 
 ### 3.3 Configure Secure Boot v2 and build
 
-Run `idf.py menuconfig`. Under **Security features**, select:
+Run `idf.py menuconfig`.
+
+Under **Security features**, select:
 
 | Setting | Value |
-| --- | --- |
+| :--- | --- |
 | App Signing Scheme / Secure Boot version | RSA / Secure Boot v2 |
 | Enable hardware Secure Boot in bootloader | Enabled |
 | Sign binaries during build | Enabled |
@@ -226,8 +228,8 @@ With Flash Encryption enabled, the post-build step uses your host key and the fa
 
 | File | Use |
 | :--- | :--- |
-| `build/firmware-v0.4.bin` | Signed application; also copied to `ota-server/bin/` when that directory exists |
-| `build/firmware-v0.4-factory-encrypted.bin` | Signed application, then encrypted for the factory partition at 128K (`0x20000`) |
+| `build/firmware-v0.5.bin` | Signed application; also copied to `ota-server/bin/` when that directory exists |
+| `build/firmware-v0.5-factory-encrypted.bin` | Signed application, then encrypted for the factory partition at 128K (`0x20000`) |
 
 Filenames use `v` followed by `FIRMWARE_VERSION` from [firmware.hpp](../components/app_cmn/include/app/cfg/firmware.hpp). Host encryption depends on the destination address. The encrypted factory image must be written at 128K.
 
@@ -237,7 +239,7 @@ Set the serial port with **ESP-IDF: Select Port to Use**. Add this setting to yo
 
 ```json
 {
-  "idf.customTask": "python -m esptool --chip esp32s3 --port \"${config:idf.port}\" --baud 460800 --no-stub --after hard-reset write-flash --force --flash-size 16MB $((128 * 1024)) \"build/firmware-v0.4-factory-encrypted.bin\""
+  "idf.customTask": "python -m esptool --chip esp32s3 --port \"${config:idf.port}\" --baud 460800 --no-stub --after hard-reset write-flash --force --flash-size 16MB $((128 * 1024)) \"build/firmware-v0.5-factory-encrypted.bin\""
 }
 ```
 
@@ -245,13 +247,23 @@ The task uses `$((128 * 1024))` because esptool addresses do not accept a litera
 
 The task updates factory only; it does not change an OTA-selected boot partition.
 
-Tested sequence: **Full Clean → Build Project → Execute Custom Task → Monitor Device**. Full Clean is optional. Update the task's filename or address when the firmware version or factory offset changes.
+Before executing the custom task, **stop any monitor using the selected serial port**. In the IDF Monitor terminal, press **Ctrl+]** and wait for it to exit. Pausing log output does not release the port. Also close any other serial terminal connected to that device.
+
+Workflow: **Stop Monitor → Build Project → Execute Custom Task → Monitor Device**. Full Clean is optional before building. Update the task's filename or address when the firmware version or factory offset changes.
+
+If esptool reports `Could not exclusively lock port` with `Errno 11: Resource temporarily unavailable`, another process holds the port. The task has not reached firmware writing. On Linux, identify the owner with:
+
+```bash
+fuser -v /dev/ttyACM0
+```
+
+Replace the port if needed, close the identified monitor or terminal, then retry **Execute Custom Task**. If the device was reconnected, verify its current port with **ESP-IDF: Select Port to Use**.
 
 In a terminal, run the same esptool command, then `idf.py -p /dev/ttyACM0 monitor`. Ordinary `flash monitor` is for initial provisioning before encryption activates.
 
 ### 5.3 Continue using signed HTTPS OTA
 
-Serve `ota-server/bin/firmware-v0.4.bin` through the existing OTA server. The ESP verifies the signature and encrypts writes to the selected OTA partition. The host-encrypted factory file is for serial flashing, not this OTA path.
+Serve `ota-server/bin/firmware-v0.5.bin` through the existing OTA server. The ESP verifies the signature and encrypts writes to the selected OTA partition. The host-encrypted factory file is for serial flashing, not this OTA path.
 
 ## 6. References
 
@@ -261,6 +273,7 @@ Serve `ota-server/bin/firmware-v0.4.bin` through the existing OTA server. The ES
 - [Espressif — Flash Encryption-based NVS Encryption](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/storage/nvs_encryption.html#nvs-encryption-flash-encryption-based-scheme)
 - [esptool — Encrypted flash protection and Secure Download Mode](https://docs.espressif.com/projects/esptool/en/latest/esp32s3/esptool/basic-commands.html#encrypted-flash-protection)
 - [VS Code ESP-IDF extension — Execute Custom Task setting](https://docs.espressif.com/projects/vscode-esp-idf-extension/en/latest/settings.html#tasks-terminal)
+- [IDF Monitor — Keyboard shortcuts](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-guides/tools/idf-monitor.html#keyboard-shortcuts)
 - [HTTPS Server Identity — separate design issue](HTTPS_SERVER_IDENTITY.md)
 
 ---

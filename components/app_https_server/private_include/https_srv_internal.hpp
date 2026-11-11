@@ -4,6 +4,7 @@
 #include <string>
 #include "esp_check.h"
 #include <esp_https_server.h>
+#include "mdns.h"
 #include "app/cmn/log.hpp"
 #include "app/cfg/config_store.hpp"
 #include "app/cfg/firmware.hpp"
@@ -20,6 +21,7 @@ namespace app::https
     esp_err_t uriHandlerPostConfig(httpd_req_t *);
     esp_err_t uriHandlerGetStatus(httpd_req_t *);
     esp_err_t uriHandlerPostOtaStart(httpd_req_t *);
+    esp_err_t uriHandlerPostRestart(httpd_req_t *);
 
     struct ConfigFormData
     {
@@ -84,10 +86,10 @@ namespace app::https
         uint32_t ds18b20ProbeIntervalMs  = 0;
 
         bool tl136AiConverterAddressPresent = false;
-        uint8_t tl136AiConverterAddress      = 0;
+        uint8_t tl136AiConverterAddress     = 0;
 
         bool tl136AiConverterChannelPresent = false;
-        uint8_t tl136AiConverterChannel      = 0;
+        uint8_t tl136AiConverterChannel     = 0;
 
         bool tl136AiConverterCalibrationPresent = false;
         uint16_t tl136AiConverterCalibration    = 0;

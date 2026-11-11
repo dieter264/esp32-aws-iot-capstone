@@ -7,15 +7,12 @@
 
 namespace app::rm
 {
-    constexpr auto TAG          = "app_resource_manager";
-    constexpr auto RM_LOG_LEVEL = static_cast<esp_log_level_t>(CONFIG_APP_RM_LOG_LEVEL);
+    constexpr auto TAG = "app_resource_manager";
 
     void apply_log_level()
     {
-        if (-1 < RM_LOG_LEVEL)
-        {
-            esp_log_level_set(TAG, RM_LOG_LEVEL);
-        }
+        esp_log_level_set(
+            TAG, app::cmn::resolve_log_level(CONFIG_APP_RM_LOG_LEVEL));
     }
 
     ResourceManager::ResourceManager() {}

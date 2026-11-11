@@ -2,6 +2,17 @@
 
 #include "esp_log.h"
 #include "esp_err.h"
+#include "sdkconfig.h"
+
+namespace app::cmn
+{
+    /** Resolves a component's -1 override to the global application log level. */
+    constexpr esp_log_level_t resolve_log_level(int component_level)
+    {
+        return static_cast<esp_log_level_t>(
+            component_level == -1 ? CONFIG_APP_GLOBAL_LOG_LEVEL : component_level);
+    }
+}
 
 #define LOGD_CALL(tag, err_var, func, func_args, post_fmt, ...)  \
     do                                                           \

@@ -2,14 +2,10 @@
 
 namespace app::modbus::tl136
 {
-    constexpr auto TL136_LOG_LEVEL = static_cast<esp_log_level_t>(CONFIG_APP_MODBUS_TL136_LOG_LEVEL);
-
     void apply_log_level()
     {
-        if (-1 < TL136_LOG_LEVEL)
-        {
-            esp_log_level_set(TAG, TL136_LOG_LEVEL);
-        }
+        esp_log_level_set(
+            TAG, app::cmn::resolve_log_level(CONFIG_APP_MODBUS_TL136_LOG_LEVEL));
     }
 
     Tl136::Tl136(app::cfg::ConfigStore &store,

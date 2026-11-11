@@ -1,7 +1,5 @@
 #include "main_includes.hpp"
 
-constexpr auto APP_LOG_GLOBAL_LEVEL = static_cast<esp_log_level_t>(CONFIG_APP_LOG_GLOBAL_LEVEL);
-
 EventGroupHandle_t eventGroup                        = nullptr;
 esp_event_handler_instance_t appEventHandlerInstance = nullptr;
 
@@ -17,7 +15,7 @@ void printVersion()
 
 void setAppLogging()
 {
-    esp_log_level_set("*", APP_LOG_GLOBAL_LEVEL);
+    esp_log_level_set(TAG, app::cmn::resolve_log_level(-1));
     app::cfg::apply_log_level();
     app::dm::apply_log_level();
     app::https::apply_log_level();
@@ -27,15 +25,6 @@ void setAppLogging()
     app::sm::apply_log_level();
     app::sntp::apply_log_level();
     app::wm::apply_log_level();
-
-    esp_log_level_set("event", ESP_LOG_INFO);
-    esp_log_level_set("HTTP_CLIENT", ESP_LOG_WARN);
-    esp_log_level_set("httpd_parse", ESP_LOG_WARN);
-    esp_log_level_set("httpd_sess", ESP_LOG_WARN);
-    esp_log_level_set("httpd_txrx", ESP_LOG_WARN);
-    esp_log_level_set("httpd_uri", ESP_LOG_WARN);
-    esp_log_level_set("transport_base", ESP_LOG_WARN);
-    esp_log_level_set("vfs_calls", ESP_LOG_WARN);
 }
 
 esp_err_t initEvents()
@@ -96,8 +85,8 @@ void finiEvents()
 
 extern "C" void app_main(void)
 {
-    printVersion();
     setAppLogging();
+    printVersion();
     ESP_ERROR_CHECK(createAndInitComponents());
     ESP_ERROR_CHECK(initEvents());
     runSupervisorLoop();

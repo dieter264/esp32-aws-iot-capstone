@@ -32,6 +32,7 @@ idf_component_register(
     PRIV_REQUIRES
         esp-tls
         esp_https_server
+        mdns
         app_cmn
         app_config_store
         app_state_machine

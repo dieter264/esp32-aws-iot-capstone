@@ -1,8 +1,8 @@
 # ESP32-S3 HTTPS Server Identity
 
-Capstone v0.4 — Browser Trust & Device Impersonation
+Capstone v0.5 — Browser Trust & Device Impersonation
 
-Target: ESP32-S3 SoftAP at https://192.168.4.1/config
+Default endpoint: `https://esp32-cistern-monitor.local/config` on the ESP32-S3 SoftAP or reachable STA network.
 
 ## 1. Separate security objective
 
@@ -16,14 +16,20 @@ An attacker with physical access could replace the board, advertise a look-alike
 
 ## 2. Project integration
 
+This guide extends the README's minimal development setup with verified HTTPS server identity. Its SAN and client-trust requirements apply to builds with or without hardware security; mDNS name resolution itself does not require them.
+
 | Area | Current state |
 | :--- | :--- |
-| HTTPS endpoint | `https://192.168.4.1/config` via the ESP32 SoftAP |
+| HTTPS endpoint | `https://esp32-cistern-monitor.local/config` by default; direct SoftAP access at `https://192.168.4.1/config` also needs an IP SAN |
+| Hostname and port | Build-time menuconfig settings `CONFIG_APP_HTTPS_MDNS_HOSTNAME` (default `esp32-cistern-monitor`) and `CONFIG_APP_HTTPS_SERVER_PORT` (default `443`) under **Application Configuration > HTTPS Server** |
+| mDNS ownership | `app_https_server` owns the responder and advertises `_https._tcp` using the same port as the HTTPS listener |
 | Web content | `config.html` resides in `app_https_server` and is embedded into the firmware binary at build time via `asm()` |
 | Server certificate and key | Created before the build, not in the public repository, and embedded in the application via `asm()` |
 | Client trust | Configure the operating system or browser to trust the intended public certificate or issuing CA |
 
-The basic certificate-generation command is in [README 6.1](../README.md#61-create-the-devices-https-certificate). Inspect the certificate actually used by your build; its subject, extensions and validity depend on how it was generated.
+The basic certificate-generation command is in [project README, section 6.1, “Create the device's HTTPS certificate”](../README.md#https-certificate). Inspect the certificate actually used by your build; its subject, extensions and validity depend on how it was generated.
+
+The configured hostname is a single DNS label without `.local`; clients use `<configured-hostname>.local`. Hostname and port cannot be changed at runtime. For a port other than 443, include `:<port>` in the browser URL. AP/STA interface selection is provided by the mDNS component's own menuconfig settings; the client network must support mDNS resolution.
 
 A manually bypassed certificate warning does **not** establish the identity of the genuine server. Configure trust before entering credentials.
 
@@ -32,11 +38,13 @@ A manually bypassed certificate warning does **not** establish the identity of t
 The browser must verify all of the following before credentials are entered:
 
 1. **Trust:** The server certificate chains to a trusted issuer or is the explicitly trusted server certificate.
-2. **Address match:** For the project's default URL, the leaf certificate must include `subjectAltName = IP:192.168.4.1`. A Common Name (CN) alone is not an adequate substitute. If you change the address or use a hostname, use the corresponding IP or DNS SAN.
+2. **Address match:** The leaf certificate must include a DNS SAN for the complete name used in the URL: `DNS:esp32-cistern-monitor.local` with the default menuconfig hostname, or `DNS:<configured-hostname>.local` after changing it. Direct IP access also requires `IP:192.168.4.1` (or the actual IP used). An IP SAN does not cover hostname access, and a Common Name (CN) alone is not an adequate substitute. See [RFC 9525, section 6.3](https://www.rfc-editor.org/rfc/rfc9525.html#section-6.3) for TLS name matching.
 3. **Private-key possession:** The TLS server demonstrates possession of the private key corresponding to the presented certificate.
 4. **Other checks:** The certificate must be valid for TLS server use, within its validity interval, and accepted by the browser's certificate-validation policy.
 
-The `/config` URL path does not participate in TLS identity matching. A replacement device cannot impersonate the trusted HTTPS identity merely by copying the open-source HTML or choosing the same Wi-Fi SSID and IP address.
+Neither the port nor the `/config` URL path participates in DNS/IP SAN matching. A port change alone does not require a new certificate. A hostname change requires a certificate covering the new name and a rebuild to embed it; menuconfig does not regenerate the certificate or validate its SAN. Existing IP-only certificates must be reissued to support verified hostname access.
+
+mDNS provides discovery, not authenticated identity. A replacement device cannot impersonate the trusted HTTPS identity merely by copying the open-source HTML or choosing the same Wi-Fi SSID, hostname, and IP address. Choose a distinct hostname for each device on a shared network; any name selected after an mDNS conflict must still match the trusted certificate.
 
 > **User-operation rule**
 >
@@ -55,10 +63,10 @@ Test the chosen trust mechanism in each supported browser; neither option requir
 
 ## 5. Certificate generation requirements
 
-For the default device address and an RSA server key, the leaf certificate needs:
+For the default hostname, direct SoftAP IP access, and an RSA server key, the leaf certificate needs:
 
 ```ini
-subjectAltName = IP:192.168.4.1
+subjectAltName = DNS:esp32-cistern-monitor.local,IP:192.168.4.1
 basicConstraints = critical,CA:FALSE
 keyUsage = critical,digitalSignature,keyEncipherment
 extendedKeyUsage = serverAuth
@@ -77,9 +85,10 @@ openssl x509 -in components/app_https_server/certs/server.crt -noout \
 
 ### Example: private CA and device certificate
 
-The commands below create the CA files in `security/ca_secrets/` and the server files directly in `components/app_https_server/certs/`. Both directories must be excluded from Git. Replace `192.168.4.1` if the device uses a different address. The CA commands prompt for a passphrase to protect `ca.key`.
+The commands below create the CA files in `security/ca_secrets/` and the server files directly in `components/app_https_server/certs/`. Both directories must be excluded from Git. Set `device_hostname` to the exact menuconfig hostname without `.local`. Replace `192.168.4.1` if direct access uses a different IP address; omit the IP SAN if only hostname access is needed. The CA commands prompt for a passphrase to protect `ca.key`.
 
 ```bash
+device_hostname=esp32-cistern-monitor
 mkdir -p security/ca_secrets components/app_https_server/certs
 
 # Create a private CA with an encrypted private key.
@@ -96,14 +105,15 @@ openssl genpkey -algorithm RSA \
   -pkeyopt rsa_keygen_bits:2048 -out components/app_https_server/certs/server.key
 openssl req -new -key components/app_https_server/certs/server.key \
   -out components/app_https_server/certs/server.csr \
-  -subj "/CN=esp32-config"
+  -subj "/CN=ESP32-S3 HTTPS Server"
+chmod 600 components/app_https_server/certs/server.key
 
 # Create the server certificate extensions file.
-cat > components/app_https_server/certs/server-ext.cnf <<'EOF'
+cat > components/app_https_server/certs/server-ext.cnf <<EOF
 basicConstraints = critical,CA:FALSE
 keyUsage = critical,digitalSignature,keyEncipherment
 extendedKeyUsage = serverAuth
-subjectAltName = IP:192.168.4.1
+subjectAltName = DNS:${device_hostname}.local,IP:192.168.4.1
 EOF
 
 openssl x509 -req -in components/app_https_server/certs/server.csr \
@@ -142,10 +152,10 @@ Browsers may use a separate certificate store, especially when packaged in a san
 
 ## 6. Validation checklist and security limits
 
-1. Inspect the generated certificate and confirm a **SAN matching the configured address or hostname**, server-auth purpose, validity, and matching private key.
+1. Inspect the generated certificate and confirm **`DNS:<configured-hostname>.local` in its SAN**, server-auth purpose, validity, and matching private key. Also confirm the IP SAN if direct IP access will be used.
 2. Rebuild the firmware after provisioning the new HTTPS certificate and key; confirm the embedded certificate is the one expected.
 3. Import and trust the appropriate *public* certificate (trusted CA root or individual self-signed server leaf) on each client.
-4. Visit `https://192.168.4.1/config` in each supported browser and verify it opens **without bypassing a certificate warning**. Use the configured device address if different.
+4. Visit `https://esp32-cistern-monitor.local/config` in each supported browser and verify it opens **without bypassing a certificate warning**. Substitute the configured hostname and include `:<port>` if the port differs from 443. Test AP and STA access where enabled; also test `https://192.168.4.1/config` if direct SoftAP IP access is required.
 5. **Negative test:** connect to a deliberately different, untrusted test certificate for the same address and verify the browser rejects or warns rather than silently accepting it.
 6. Record certificate renewal, backup, recovery and key-rotation procedures. Do not let every firmware build silently replace the device identity.
 
@@ -164,4 +174,6 @@ Browsers may use a separate certificate store, especially when packaged in a san
 - [Firefox — Set up Certificate Authorities, including Linux examples](https://support.mozilla.org/en-US/kb/setting-certificate-authorities-firefox)
 - [OpenSSL — req command](https://docs.openssl.org/master/man1/openssl-req/)
 - [OpenSSL — x509 command](https://docs.openssl.org/master/man1/openssl-x509/)
+- [RFC 9525 — Service Identity in TLS](https://www.rfc-editor.org/rfc/rfc9525.html)
+- [Espressif — mDNS service](https://docs.espressif.com/projects/esp-protocols/mdns/docs/latest/en/index.html)
 - [Espressif — Secure Boot v2](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/security/secure-boot-v2.html)

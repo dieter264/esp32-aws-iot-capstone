@@ -1,12 +1,5 @@
 menu "SNTP Client"
 
-    config APP_SNTP_LOG_LEVEL
-        int "Log level override"
-        range -1 5
-        default -1
-        help
-            -1=use global, 0=NONE..5=VERBOSE
-
     config APP_SNTP_ENABLED
         bool "Enable SNTP time synchronization"
         default n
@@ -43,5 +36,12 @@ menu "SNTP Client"
                 Must be 0..63 chars.
 
     endif
+
+    config APP_SNTP_LOG_LEVEL
+        int "Log level override"
+        range -1 5
+        default -1
+        help
+            -1=use APP_GLOBAL_LOG_LEVEL, 0=NONE..5=VERBOSE
 
 endmenu

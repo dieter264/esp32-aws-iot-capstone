@@ -445,4 +445,29 @@ namespace app::https
         httpd_resp_set_type(req, HTTPD_TYPE_JSON);
         return httpd_resp_sendstr(req, R"({"message":"OTA requested"})");
     }
+
+    esp_err_t uriHandlerPostRestart(httpd_req_t *req)
+    {
+        if (nullptr == req)
+        {
+            return ESP_ERR_INVALID_ARG;
+        }
+
+        ESP_LOGD(TAG, "POST /restart received, content_len=%zu", req->content_len);
+        ESP_RETURN_ON_ERROR(checkBasicAuth(req), TAG, "Authorization failed");
+
+        auto &server       = *static_cast<HttpsServer *>(req->user_ctx);
+        auto &stateMachine = server.getStateMachine();
+
+        if (ESP_OK != stateMachine.postEvent(app::sm::APP_EVENT,
+                                             app::sm::APP_EVENT_RESTART_REQUEST))
+        {
+            return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR,
+                                       "Posting event 'Restart requested' failed");
+        }
+
+        httpd_resp_set_status(req, "202 Accepted");
+        httpd_resp_set_type(req, HTTPD_TYPE_JSON);
+        return httpd_resp_sendstr(req, R"({"message":"Restart requested"})");
+    }
 }
