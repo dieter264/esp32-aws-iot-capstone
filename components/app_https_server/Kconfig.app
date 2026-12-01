@@ -14,13 +14,6 @@ menu "HTTPS Server"
         range 1 65535
         default 443
 
-    config APP_HTTPS_LOGIN_USER
-        string "HTTPS login username"
-        default "user"
-        help
-            SSID of the AP a client can connect to.
-            Must be 1..31 chars.
-
     config APP_HTTPS_LOGIN_PASSWD
         string "HTTPS login password"
         default "password$1"

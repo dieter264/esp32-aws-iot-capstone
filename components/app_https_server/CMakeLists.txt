@@ -13,17 +13,23 @@ if(NOT EXISTS "${CRT_FILE}" OR NOT EXISTS "${KEY_FILE}")
 endif()
 
 set(WEB_DIR "${CMAKE_CURRENT_LIST_DIR}/web")
-set(CONFIG_HTML_FILE "${WEB_DIR}/config.html")
 
+set(CONFIG_HTML_FILE "${WEB_DIR}/config.html")
 if(NOT EXISTS "${CONFIG_HTML_FILE}")
     message(FATAL_ERROR "!!! HTML forms missing !!!" "  ${CONFIG_HTML_FILE}")
+endif()
+
+set(LOGIN_HTML_FILE "${WEB_DIR}/login.html")
+if(NOT EXISTS "${LOGIN_HTML_FILE}")
+    message(FATAL_ERROR "!!! HTML forms missing !!!" "  ${LOGIN_HTML_FILE}")
 endif()
 
 idf_component_register(
     SRCS
         "https_server.cpp"
-        "https_srv_basic_auth.cpp"
+        "https_srv_access.cpp"
         "https_srv_uri_handler.cpp"
+        "https_srv_uri_handler_status.cpp"
         "https_srv_url_decoder.cpp"
     INCLUDE_DIRS 
         "include"
@@ -40,4 +46,5 @@ idf_component_register(
         "certs/server.crt"
         "certs/server.key"
         "web/config.html"
+        "web/login.html"
 )

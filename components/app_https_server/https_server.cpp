@@ -17,6 +17,18 @@ namespace app::https
     {
         httpd_handle_t httpsServer = nullptr;
 
+        httpd_uri_t httpUriGetRoot{
+            .uri      = "/",
+            .method   = HTTP_GET,
+            .handler  = uriHandlerGetRoot,
+            .user_ctx = nullptr};
+
+        httpd_uri_t httpUriGetLogin{
+            .uri      = "/login",
+            .method   = HTTP_GET,
+            .handler  = uriHandlerGetLogin,
+            .user_ctx = nullptr};
+
         httpd_uri_t httpUriGetCfg{
             .uri      = "/config",
             .method   = HTTP_GET,
@@ -46,16 +58,26 @@ namespace app::https
             .method   = HTTP_POST,
             .handler  = uriHandlerPostRestart,
             .user_ctx = nullptr};
+
+        httpd_uri_t httpUriPostLogout{
+            .uri      = "/logout",
+            .method   = HTTP_POST,
+            .handler  = uriHandlerPostLogout,
+            .user_ctx = nullptr};
+
+        httpd_handle_t httpService = nullptr;
     };
 
     HttpsServer::HttpsServer(app::cfg::ConfigStore &store, app::sm::StateMachine &sm)
         : cfgStore_(store), stateMachine_(sm), state_(std::make_unique<State>())
     {
+        state_->httpUriGetLogin.user_ctx     = this;
         state_->httpUriGetCfg.user_ctx       = this;
         state_->httpUriPostCfg.user_ctx      = this;
         state_->httpUriGetStat.user_ctx      = this;
         state_->httpUriPostOtaStart.user_ctx = this;
         state_->httpUriPostRestart.user_ctx  = this;
+        state_->httpUriPostLogout.user_ctx   = this;
     }
 
     HttpsServer::~HttpsServer()
@@ -85,6 +107,26 @@ namespace app::https
         LOGD_CALL(TAG, ret, httpd_ssl_start,
                   (&(state_->httpsServer), &sslConf),
                   "HTTPS Server started");
+
+        if (ESP_OK != ret)
+        {
+            fini();
+            return ret;
+        }
+
+        LOGD_CALL(TAG, ret, httpd_register_uri_handler,
+                  (state_->httpsServer, &(state_->httpUriGetRoot)),
+                  "URI handler 'GET /' registered");
+
+        if (ESP_OK != ret)
+        {
+            fini();
+            return ret;
+        }
+
+        LOGD_CALL(TAG, ret, httpd_register_uri_handler,
+                  (state_->httpsServer, &(state_->httpUriGetLogin)),
+                  "URI handler 'GET /login' registered");
 
         if (ESP_OK != ret)
         {
@@ -142,6 +184,16 @@ namespace app::https
             return ret;
         }
 
+        LOGD_CALL(TAG, ret, httpd_register_uri_handler,
+                  (state_->httpsServer, &(state_->httpUriPostLogout)),
+                  "URI handler 'POST /logout' registered");
+
+        if (ESP_OK != ret)
+        {
+            fini();
+            return ret;
+        }
+
         LOGD_CALL(TAG, ret, init_mdns_service, (), "mDNS service created");
         if (ESP_OK != ret)
         {
@@ -149,13 +201,21 @@ namespace app::https
             return ret;
         }
 
+        LOGD_CALL(TAG, ret, init_http_service, (), "HTTP service created");
+        if (ESP_OK != ret)
+        {
+            fini();
+            return ret;
+        }
+
         isInitialized_ = true;
-        ESP_LOGD(TAG, "HTTPS Server initialized");
+        ESP_LOGI(TAG, "HTTPS Server initialized");
         return ESP_OK;
     }
 
     void HttpsServer::fini()
     {
+        fini_http_service();
         fini_mdns_service();
 
         if (nullptr != state_->httpsServer)
@@ -166,7 +226,7 @@ namespace app::https
 
         if (!isInitialized_) return;
         isInitialized_ = false;
-        ESP_LOGD(TAG, "HTTPS Server finalized");
+        ESP_LOGI(TAG, "HTTPS Server finalized");
     }
 
     esp_err_t HttpsServer::reset()
@@ -174,7 +234,7 @@ namespace app::https
         fini();
         ESP_RETURN_ON_ERROR(init(), TAG, "Failed to reset HTTPS Server");
 
-        ESP_LOGD(TAG, "HTTPS Server reset");
+        ESP_LOGI(TAG, "HTTPS Server reset");
         return ESP_OK;
     }
 
@@ -221,5 +281,46 @@ namespace app::https
     {
         mdns_free();
         ESP_LOGD(TAG, "mDNS service removed");
+    }
+
+    esp_err_t HttpsServer::init_http_service()
+    {
+        esp_err_t ret = ESP_FAIL;
+
+        httpd_config_t conf   = HTTPD_DEFAULT_CONFIG();
+        conf.max_uri_handlers = 1;
+
+        LOGD_CALL(TAG, ret, httpd_start,
+                  (&(state_->httpService), &conf),
+                  "HTTP Service started");
+
+        if (ESP_OK != ret)
+        {
+            fini();
+            return ret;
+        }
+
+        LOGD_CALL(TAG, ret, httpd_register_uri_handler,
+                  (state_->httpService, &(state_->httpUriGetRoot)),
+                  "HTTP Service: URI handler 'GET /' registered");
+
+        if (ESP_OK != ret)
+        {
+            fini();
+            return ret;
+        }
+
+        return ESP_OK;
+    }
+
+    void HttpsServer::fini_http_service()
+    {
+        if (nullptr != state_->httpService)
+        {
+            httpd_stop(state_->httpService);
+            state_->httpService = nullptr;
+        }
+
+        ESP_LOGD(TAG, "HTTP service removed");
     }
 }

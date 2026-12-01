@@ -27,6 +27,14 @@ namespace app::mqtt
                             TAG, "State Machine not initialized");
 
         esp_err_t ret = ESP_FAIL;
+
+        LOGD_CALL(TAG, ret, state_->initEspMqttCfg, (), "MQTT config initialized");
+        if (ESP_OK != ret)
+        {
+            fini();
+            return ret;
+        }
+
         LOGD_CALL(TAG, ret, state_->initTask, (), "Task initialized");
         if (ESP_OK != ret)
         {
@@ -50,6 +58,7 @@ namespace app::mqtt
     {
         state_->finiEvents();
         state_->finiTask();
+        state_->finiEspMqttCfg();
 
         if (!state_->isInitialized_) return;
         state_->isInitialized_ = false;

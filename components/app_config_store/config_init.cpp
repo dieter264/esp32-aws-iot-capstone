@@ -21,13 +21,36 @@ namespace app::cfg
     {
         auto &httpsSrvCfg = appConfig_.httpsSrv;
 
-        const auto user_len = sizeof(CONFIG_APP_HTTPS_LOGIN_USER) - 1;
-        static_assert(1 <= user_len && app::https::USER_BUF_SIZE > user_len);
-        cstrCopy(httpsSrvCfg.username, CONFIG_APP_HTTPS_LOGIN_USER);
-
         const auto passwd_len = sizeof(CONFIG_APP_HTTPS_LOGIN_PASSWD) - 1;
         static_assert(8 <= passwd_len && app::https::PASS_BUF_SIZE > passwd_len);
         cstrCopy(httpsSrvCfg.password, CONFIG_APP_HTTPS_LOGIN_PASSWD);
+    }
+
+    void ConfigStore::State::initMqttClientConfig()
+    {
+        auto &mqttCltCfg = appConfig_.mqttClt;
+
+#ifdef CONFIG_APP_MC_USE_MTLS
+        mqttCltCfg.useMTLS = true;
+#endif
+
+        mqttCltCfg.qos = static_cast<uint8_t>(CONFIG_APP_MC_QOS);
+
+        constexpr auto clt_id_len = strlen(CONFIG_APP_MC_CLIENT_ID);
+        configASSERT((0u < clt_id_len) && (app::mqtt::CLIENT_ID_SIZE > clt_id_len));
+        cstrCopy(mqttCltCfg.clientID, CONFIG_APP_MC_CLIENT_ID);
+
+        constexpr auto tl_bme280_len = strlen(CONFIG_APP_MC_TOPIC_LEVEL_BME280);
+        configASSERT((0u < tl_bme280_len) && (app::mqtt::TOPIC_LEVEL_SIZE > tl_bme280_len));
+        cstrCopy(mqttCltCfg.topicLevelBme280, CONFIG_APP_MC_TOPIC_LEVEL_BME280);
+
+        constexpr auto tl_ds18b20_len = strlen(CONFIG_APP_MC_TOPIC_LEVEL_DS18B20);
+        configASSERT((0u < tl_ds18b20_len) && (app::mqtt::TOPIC_LEVEL_SIZE > tl_ds18b20_len));
+        cstrCopy(mqttCltCfg.topicLevelDs18b20, CONFIG_APP_MC_TOPIC_LEVEL_DS18B20);
+
+        constexpr auto tl_tl136_len = strlen(CONFIG_APP_MC_TOPIC_LEVEL_TL136);
+        configASSERT((0u < tl_tl136_len) && (app::mqtt::TOPIC_LEVEL_SIZE > tl_tl136_len));
+        cstrCopy(mqttCltCfg.topicLevelTl136, CONFIG_APP_MC_TOPIC_LEVEL_TL136);
     }
 
     void ConfigStore::State::initSntpClientConfig()

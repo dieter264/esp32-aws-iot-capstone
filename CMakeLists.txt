@@ -73,6 +73,12 @@ if(CONFIG_SECURE_FLASH_ENC_ENABLED)
         message(FATAL_ERROR "Factory partition not found for host-side firmware encryption")
     endif()
 
+    # Keep the custom flash task aligned with the built version and partition table.
+    file(GENERATE
+        OUTPUT "${CMAKE_BINARY_DIR}/factory_encrypted_flash_args"
+        CONTENT "${APP_FACTORY_OFFSET} \"${APP_FACTORY_ENCRYPTED_BIN}\"\n"
+    )
+
     idf_component_get_property(espsecure_py_cmd esptool_py ESPSECUREPY_CMD)
     list(APPEND POST_BUILD_COMMANDS
         COMMAND ${espsecure_py_cmd} encrypt-flash-data

@@ -2,6 +2,53 @@
 
 namespace app::mqtt
 {
+#ifdef CONFIG_APP_MC_USE_MTLS
+    extern const unsigned char CLIENT_CERT_START[] asm("_binary_client_crt_start");
+    extern const unsigned char CLIENT_CERT_END[] asm("_binary_client_crt_end");
+    extern const unsigned char CLIENT_KEY_START[] asm("_binary_client_key_start");
+    extern const unsigned char CLIENT_KEY_END[] asm("_binary_client_key_end");
+#endif
+
+    esp_err_t MqttClient::State::initEspMqttCfg()
+    {
+        app::mqtt::MqttClientConfig mqttCltCfg{};
+        cfgStore_.getMqttClientConfig(mqttCltCfg);
+
+        constexpr auto clt_id_len = strlen(CONFIG_APP_MC_CLIENT_ID);
+        configASSERT((0u < clt_id_len) && (24u > clt_id_len));
+        espMqttCfg_.credentials.client_id = CONFIG_APP_MC_CLIENT_ID;
+
+#ifdef CONFIG_APP_MC_USE_MTLS
+        auto clientCert    = reinterpret_cast<const char *>(CLIENT_CERT_START);
+        auto clientCertLen = static_cast<size_t>(CLIENT_CERT_END - CLIENT_CERT_START);
+        auto clientKey     = reinterpret_cast<const char *>(CLIENT_KEY_START);
+        auto clientKeyLen  = static_cast<size_t>(CLIENT_KEY_END - CLIENT_KEY_START);
+
+        espMqttCfg_.credentials.authentication.certificate     = clientCert;
+        espMqttCfg_.credentials.authentication.certificate_len = clientCertLen;
+        espMqttCfg_.credentials.authentication.key             = clientKey;
+        espMqttCfg_.credentials.authentication.key_len         = clientKeyLen;
+#endif
+
+        espMqttCfg_.network.disable_auto_reconnect = false;
+        espMqttCfg_.network.reconnect_timeout_ms   = 10000;
+
+        static const char *TOPIC_FMT = "devices/%s/%s";
+        snprintf(bme280Topic_, sizeof(bme280Topic_), TOPIC_FMT,
+                 mqttCltCfg.clientID, mqttCltCfg.topicLevelBme280);
+        snprintf(ds18b20Topic_, sizeof(ds18b20Topic_), TOPIC_FMT,
+                 mqttCltCfg.clientID, mqttCltCfg.topicLevelDs18b20);
+        snprintf(tl136Topic_, sizeof(tl136Topic_), TOPIC_FMT,
+                 mqttCltCfg.clientID, mqttCltCfg.topicLevelTl136);
+
+        return ESP_OK;
+    }
+
+    void MqttClient::State::finiEspMqttCfg()
+    {
+        espMqttCfg_ = {};
+    }
+
     void MqttClient::State::mqttEventHandler(void *arg, esp_event_base_t,
                                              int32_t eventId, void *eventData)
     {
@@ -82,8 +129,8 @@ namespace app::mqtt
     {
         if (espMqttCltStarted_) return;
 
-        cfgStore_.getMqttClientConfig(lastUsedMqttClientConfig_);
-        if (!isAppMqttConfigAvailable(lastUsedMqttClientConfig_))
+        cfgStore_.getMqttClientConfig(lastUsedMqttCltCfg_);
+        if (!isAppMqttConfigAvailable(lastUsedMqttCltCfg_))
         {
             app::mqtt::MqttClientStatus mqttStatus{};
             stateMachine_.getMqttStatus(mqttStatus);
@@ -96,13 +143,10 @@ namespace app::mqtt
             return;
         }
 
-        esp_mqtt_client_config_t mqttCfg{};
-        mqttCfg.broker.address.uri              = lastUsedMqttClientConfig_.uri;
-        mqttCfg.broker.verification.certificate = lastUsedMqttClientConfig_.broker_cert.c_str();
-        mqttCfg.network.disable_auto_reconnect  = false;
-        mqttCfg.network.reconnect_timeout_ms    = 10000;
+        espMqttCfg_.broker.address.uri              = lastUsedMqttCltCfg_.uri;
+        espMqttCfg_.broker.verification.certificate = lastUsedMqttCltCfg_.broker_cert.c_str();
 
-        espMqttClt_ = esp_mqtt_client_init(&mqttCfg);
+        espMqttClt_ = esp_mqtt_client_init(&espMqttCfg_);
         if (nullptr == espMqttClt_)
         {
             ESP_LOGE(TAG, "Failed to initialize MQTT client");
@@ -153,7 +197,7 @@ namespace app::mqtt
 
         mqttEventHandlerRegistered_ = false;
         retryStartPending_          = false;
-        lastUsedMqttClientConfig_   = {};
+        lastUsedMqttCltCfg_         = {};
         espMqttClt_                 = nullptr;
         ESP_LOGD(TAG, "MQTT client destroyed");
     }
@@ -214,7 +258,7 @@ namespace app::mqtt
         }
 
         ESP_LOGI(TAG, "BME280 MQTT payload: %s", payload.get());
-        publishLatest("devices/001-esp32s3/01-bme280", payload.get(), payloadLen);
+        publishLatest(bme280Topic_, payload.get(), payloadLen);
     }
 
     void MqttClient::State::publishLatestDs18b20Data()
@@ -267,7 +311,7 @@ namespace app::mqtt
         }
 
         ESP_LOGI(TAG, "DS18B20 MQTT payload: %s", payload.get());
-        publishLatest("devices/001-esp32s3/02-ds18b20", payload.get(), payloadLen);
+        publishLatest(ds18b20Topic_, payload.get(), payloadLen);
     }
 
     void MqttClient::State::publishLatestTl136Data()
@@ -323,22 +367,22 @@ namespace app::mqtt
         }
 
         ESP_LOGI(TAG, "TL136 MQTT payload: %s", payload.get());
-        publishLatest("devices/001-esp32s3/03-tl136", payload.get(), payloadLen);
+        publishLatest(tl136Topic_, payload.get(), payloadLen);
     }
 
     void MqttClient::State::publishLatest(const char *topic,
                                           const char *payload,
                                           int payloadLen)
     {
-        static constexpr int QOS0    = 0;
-        static constexpr int RETAIN0 = 0;
+        app::mqtt::MqttClientConfig mqttCltCfg{};
+        cfgStore_.getMqttClientConfig(mqttCltCfg);
 
         auto ret = esp_mqtt_client_publish(espMqttClt_,
                                            topic,
                                            payload,
                                            payloadLen,
-                                           QOS0,
-                                           RETAIN0);
+                                           mqttCltCfg.qos,
+                                           0);
         if (0 > ret)
         {
             ESP_LOGW(TAG, "Failed to publish data of '%s'", topic);

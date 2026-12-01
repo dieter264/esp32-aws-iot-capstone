@@ -47,11 +47,13 @@ namespace app::mqtt
         TaskHandle_t taskHandle_{};
         esp_event_handler_instance_t eventHandler_{};
 
+        esp_err_t initEspMqttCfg();
         esp_err_t initTask();
         esp_err_t initEvents();
 
-        void finiTask();
         void finiEvents();
+        void finiTask();
+        void finiEspMqttCfg();
 
         static void taskFunction(void *);
         void runTask();
@@ -59,7 +61,8 @@ namespace app::mqtt
         static void eventHandler(void *, esp_event_base_t, int32_t, void *);
         void handleEvent(const char *eventBase, int32_t eventId, void *eventData);
 
-        MqttClientConfig lastUsedMqttClientConfig_{};
+        MqttClientConfig lastUsedMqttCltCfg_{};
+        esp_mqtt_client_config_t espMqttCfg_{};
         esp_mqtt_client_handle_t espMqttClt_{};
         bool mqttEventHandlerRegistered_{false};
         bool retryStartPending_{false};
@@ -72,6 +75,10 @@ namespace app::mqtt
         void stopClient();
         void createAndStartClient();
         void stopAndDestroyClient();
+
+        char bme280Topic_[72]  = {};
+        char ds18b20Topic_[72] = {};
+        char tl136Topic_[72]   = {};
         void publishLatestBme280Data();
         void publishLatestDs18b20Data();
         void publishLatestTl136Data();

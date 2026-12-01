@@ -1,0 +1,4 @@
+basicConstraints = critical,CA:FALSE
+keyUsage = critical,digitalSignature,keyEncipherment
+extendedKeyUsage = serverAuth
+subjectAltName = DNS:esp32-cistern-monitor.local,IP:192.168.4.1

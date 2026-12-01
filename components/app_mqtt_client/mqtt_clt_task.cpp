@@ -88,7 +88,7 @@ namespace app::mqtt
             {
                 app::mqtt::MqttClientConfig mqttCfg{};
                 cfgStore_.getMqttClientConfig(mqttCfg);
-                if (lastUsedMqttClientConfig_ != mqttCfg)
+                if (lastUsedMqttCltCfg_ != mqttCfg)
                 {
                     ESP_LOGI(TAG, "MQTT configuration changed");
                     // Broker identity and TLS trust are initialization-time settings.

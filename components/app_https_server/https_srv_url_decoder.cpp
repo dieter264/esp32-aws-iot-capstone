@@ -308,7 +308,7 @@ namespace app::https
         if (0 == strcmp(key, "ds18b20_address"))
         {
             uint64_t address = 0;
-            if (!parseUint64Hex(value, address))
+            if ('\0' != value[0] && !parseUint64Hex(value, address))
             {
                 return false;
             }
@@ -447,7 +447,7 @@ namespace app::https
             app::cfg::cstrCopy(cfg.otaMgr.url, form.otaUrl);
         }
 
-        if (form.otaServerCertPresent && !form.otaServerCert.empty())
+        if (form.otaServerCertPresent)
         {
             cfg.otaMgr.server_cert = form.otaServerCert;
         }
@@ -457,7 +457,7 @@ namespace app::https
             app::cfg::cstrCopy(cfg.mqttClt.uri, form.mqttUri);
         }
 
-        if (form.mqttBrokerCertPresent && !form.mqttBrokerCert.empty())
+        if (form.mqttBrokerCertPresent)
         {
             cfg.mqttClt.broker_cert = form.mqttBrokerCert;
         }
@@ -662,12 +662,54 @@ namespace app::https
         }
     }
 
-    std::string jsonEscape(const char *s)
+    JsonText::JsonText(const char *s)
+        : storage_(s ? s : "")
     {
-        std::string out;
-        if (nullptr == s)
-            return out;
+        jsonEscape();
+    }
 
+    JsonText::JsonText(const std::string &s)
+        : storage_(s.c_str())
+    {
+        jsonEscape();
+    }
+
+    JsonText::JsonText(std::string &&s)
+        : storage_(std::move(s))
+    {
+        jsonEscape();
+    }
+
+    const char *JsonText::c_str() const
+    {
+        if (const auto *text = std::get_if<const char *>(&storage_))
+            return *text;
+
+        return std::get<std::string>(storage_).c_str();
+    }
+
+    void JsonText::jsonEscape()
+    {
+        const char *s;
+        if (const auto *t = std::get_if<const char *>(&storage_))
+            s = *t;
+        else
+            s = std::get<std::string>(storage_).c_str();
+
+        const char *first = s;
+        while (*first != '\0')
+        {
+            const auto c = static_cast<unsigned char>(*first);
+            if (c < 0x20 || c == '\\' || c == '\"')
+                break;
+            ++first;
+        }
+
+        if (*first == '\0')
+            return;
+
+        std::string out(s, first - s);
+        s = first;
         while (*s != '\0')
         {
             switch (*s)
@@ -688,18 +730,26 @@ namespace app::https
                 out += "\\t";
                 break;
             default:
-                out += *s;
+            {
+                const auto c = static_cast<unsigned char>(*s);
+                if (c < 0x20)
+                {
+                    static constexpr char hex[] = "0123456789abcdef";
+                    out += "\\u00";
+                    out += hex[c >> 4];
+                    out += hex[c & 0x0f];
+                }
+                else
+                {
+                    out += *s;
+                }
                 break;
+            }
             }
             ++s;
         }
 
-        return out;
-    }
-
-    std::string jsonEscape(const std::string &s)
-    {
-        return jsonEscape(s.c_str());
+        storage_ = std::move(out);
     }
 
     const char *espErrorToString(int err_t)

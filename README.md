@@ -6,7 +6,7 @@ The firmware combines Wi-Fi provisioning, HTTPS-based configuration, configurabl
 
 The project is intentionally structured as a set of small ESP-IDF components with clear responsibilities and event-based interaction.
 
-**Note:** The current firmware supports generic MQTT over TLS. Direct AWS IoT Core connectivity is not yet supported because MQTT client-certificate and private-key authentication are not yet implemented.
+The firmware supports MQTT over TLS with optional client-certificate authentication, selected by **Enable MQTT mutual TLS** in `idf.py menuconfig`; see [MQTT test setup](#8-mqtt-test-setup).
 
 ## 1. Overview
 
@@ -140,7 +140,9 @@ HTTPS configuration and status web server.
 This component serves the local configuration/status page over HTTPS.  
 It accepts configuration updates, displays current runtime status, shows firmware metadata, and provides the user interface for triggering OTA updates and restarting the device.
 
-Configuration, status, OTA, and restart endpoints require HTTPS Basic authentication. Requests with missing or invalid credentials receive a `401 Unauthorized` response and stop before accessing protected data or performing the requested action.
+Configuration, status, OTA, and restart endpoints require HTTPS Basic authentication. A password-only login page supplies credentials to the browser through a small `GET /login` request; successful authentication returns `200 OK` with an empty body. The browser then sends credentials automatically for protected requests.
+
+Ordinary GET requests without credentials receive the login page. A request marked `X-ESP32-Login: 1` without credentials receives the `401 Unauthorized` Basic challenge. Action requests missing the required `Authorization` header receive `400 Bad Request`; invalid credentials receive `403 Forbidden`. Rejected requests stop before accessing protected data or performing the requested action.
 
 It also owns mDNS hostname resolution and HTTPS service advertisement. The listening and advertised ports use the same menuconfig setting.
 
@@ -204,7 +206,7 @@ MQTT uses server certificate verification with a configured CA certificate.
 MQTT publishing does not require a sensor's UTC timestamp to be valid.
 If SNTP has not synchronized yet, payloads may contain valid sensor data with `sample_time_valid` set to `false`.
 
-The current QoS 0 topics are:
+The default topics are:
 
 ```text
 devices/001-esp32s3/01-bme280
@@ -256,6 +258,8 @@ The generated `sdkconfig` file is local build output and may contain machine-spe
 The partition table is configured for 16 MB flash and OTA testing.  
 The application uses a factory partition and OTA application partitions so that firmware updates can be downloaded, verified, and activated.
 
+In [partitions.csv](./partitions.csv), explicit offsets use hexadecimal to match build output and boot logs. Blank offsets are assigned automatically; sizes use `K` and `M` units.
+
 PSRAM is enabled because the firmware uses several memory-intensive components, including HTTPS, OTA, MQTT/TLS, and the configuration web interface.
 
 SNTP DHCP NTP support is enabled so the firmware can use NTP servers provided by the local router in addition to statically configured NTP servers.
@@ -288,6 +292,8 @@ Reuse existing files for later builds; running this command again replaces them.
 This certificate is sufficient to run HTTPS and access the server through its mDNS hostname. The browser will show a certificate warning in this basic development setup. mDNS itself does not require a SAN or a certificate change when the hostname changes.
 
 For certificate-validated HTTPS access and protection against an impersonating replacement board, follow [HTTPS Server Identity](./docs/HTTPS_SERVER_IDENTITY.md). That setup requires a SAN matching the hostname or IP used in the URL and client trust in the intended certificate or issuing CA. It applies to builds with or without hardware security.
+
+The private CA setup is documented in [Shared Local Certificate Authority](./docs/CA.md). Create it once and reuse it to sign separate server certificates for the ESP32 HTTPS server and the local Mosquitto test broker.
 
 ### 6.2 Build and flash
 
@@ -338,7 +344,7 @@ After flashing and starting the ESP32:
 
 1. Connect your computer or phone to the Wi-Fi network `esp-ssid` using the password `password$1`.
 2. Open `https://esp32-cistern-monitor.local/config` in a web browser. The minimal self-signed certificate from section 6.1 produces a browser warning; the basic development workflow proceeds through that warning.
-3. Sign in with the username `user` and password `password$1`.
+3. Enter the password `password$1` in the device's login dialog. No username is needed. The browser manages the Basic authentication credentials after login, including across page navigation and refreshes.
 
 Use your configured hostname if different. The client must support `.local` mDNS resolution. Direct SoftAP access at `https://192.168.4.1/config` is also available. If the HTTPS port differs from 443, include it explicitly, for example `https://esp32-cistern-monitor.local:8443/config`; service advertisement does not change the port a browser uses for a typed URL.
 
@@ -369,24 +375,20 @@ Save any pending configuration changes before clicking **Restart**. The device r
 
 ## 8. MQTT test setup
 
-A local Mosquitto-based TLS broker test setup is provided in:
+The MQTT test setup covers two brokers:
 
-```text
-mqtt-broker/
-```
+| Broker | Connection modes | Guide |
+| :--- | :--- | :--- |
+| Local Eclipse Mosquitto | TLS with broker verification, or mTLS with client-certificate authentication | [Local MQTT TLS Test Broker](./mqtt-broker/mosquitto/README.md) and [MQTT Mutual TLS](./mqtt-broker/MQTT_MUTUAL_TLS.md) |
+| AWS IoT Core | mTLS with client-certificate authentication | [MQTT Mutual TLS](./mqtt-broker/MQTT_MUTUAL_TLS.md) |
 
-See: [mqtt-broker/README.md](./mqtt-broker/README.md)
+### 8.1 Local Mosquitto with broker TLS
 
-That README explains how to:
+The [local Mosquitto guide](./mqtt-broker/mosquitto/README.md) covers broker certificates, the supplied `mosquitto.conf`, ESP32 runtime settings, and sensor payloads. Follow its opening build-setting note to use broker TLS without client-certificate authentication.
 
-```text
-install Mosquitto tools
-create local MQTT test certificates
-start Mosquitto with TLS
-start mosquitto_sub
-configure the ESP32 MQTT broker URI and CA certificate
-verify received BME280, DS18B20, and TL136 JSON payloads
-```
+### 8.2 Mutual TLS with local Mosquitto and AWS IoT Core
+
+The [MQTT Mutual TLS guide](./mqtt-broker/MQTT_MUTUAL_TLS.md) covers client identity generation, the supplied `mosquitto_mtls.conf`, AWS registration and policy setup, host-side tests, and [ESP32 build and runtime settings](./mqtt-broker/MQTT_MUTUAL_TLS.md#5-configure-and-test-the-esp32). Test results are recorded in [Current project status](#10-current-project-status).
 
 ## 9. OTA test setup
 
@@ -413,7 +415,9 @@ trigger and verify an OTA update
 
 The current firmware includes optional Secure Boot v2, Release-mode Flash Encryption, and Flash Encryption-based NVS key protection. SDK configuration selects the unsecured or secured workflow described in [ESP32-S3 Hardware Security](./docs/ESP32-S3_HARDWARE_SECURITY.md).
 
-v0.5 adds mDNS hostname resolution and HTTPS service advertisement, with a build-time hostname and listening port, a **Restart** button, and application logging controls separate from SDK logging. It also fixes Basic authentication denial handling: missing or invalid credentials now stop protected handlers after the `401 Unauthorized` response. mDNS discovery, browser certificate validation, restart, and denied authentication have been tested on the target setup.
+v0.5 adds mDNS hostname resolution and HTTPS service advertisement, with a build-time hostname and listening port, a **Restart** button, and application logging controls separate from SDK logging. It also fixes Basic authentication denial handling: rejected requests stop before protected data is accessed or actions are performed. mDNS discovery, browser certificate validation, restart, and denied authentication have been tested on the target setup.
+
+The HTTPS interface now provides a password-only login dialog backed by browser-managed Basic authentication. The authentication responses are described in [app_https_server](#app_https_server).
 
 Verified so far:
 
@@ -421,6 +425,7 @@ Verified so far:
 build and flash
 SoftAP visibility
 HTTPS configuration/status page
+password-only HTTPS login (live device test confirmed by the maintainer)
 mDNS hostname resolution and HTTPS service discovery
 browser certificate validation for the configured .local hostname
 Restart button with manual AP reconnection and page reload
@@ -444,6 +449,15 @@ signed OTA image and host-encrypted factory image generation
 VS Code Full Clean -> Build Project -> Execute Custom Task -> Monitor Device
 ```
 
+Confirmed successful sensor publishing from the ESP32 over mTLS to both brokers using the same locally issued client identity:
+
+| Path | Observed result |
+| :--- | :--- |
+| ESP32 → local Mosquitto → `mosquitto_sub` | Repeated sensor payloads with `ESP_OK` and valid UTC sample timestamps |
+| ESP32 → AWS IoT Core → AWS MQTT test client | Repeated sensor payloads with `ESP_OK` and valid UTC sample timestamps |
+
+Earlier host-side publish/subscribe tests using `mosquitto_pub` and `mosquitto_sub` also succeeded against both brokers. Procedures are in [MQTT Mutual TLS](./mqtt-broker/MQTT_MUTUAL_TLS.md).
+
 ## 11. Known limitations
 
 This is a capstone project and not a production-ready IoT product.
@@ -455,8 +469,6 @@ local test certificates are for development only
 explicit build-time default credentials are provisional and require further security hardening
 runtime changes of access credentials, including the SoftAP password, are not yet supported
 no MQTT username/password support
-no direct AWS IoT Core connectivity
-no MQTT client-certificate or private-key authentication
 OTA test setup uses a local development HTTPS server
 no factory reset control
 no automatic OTA rollback or startup confirmation

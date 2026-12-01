@@ -178,14 +178,14 @@ The tested SDK defaults to NVS HMAC protection with unset key ID `-1`, causing a
 The current shared `partitions.csv` is:
 
 ```
-# Name,     Type, SubType, Offset, Size, Flags
-nvs,      data, nvs,     48K,    24K,
-nvs_key,  data, nvs_keys, ,      4K,   encrypted
-otadata,  data, ota,     ,       8K,
-phy_init, data, phy,     ,       4K,
-factory,  app,  factory, 128K,   4M,
-ota_0,    app,  ota_0,   ,       4M,
-ota_1,    app,  ota_1,   ,       4M,
+# Name,     Type, SubType, Offset,   Size,  Flags
+nvs,        data, nvs,     0xc000,   24K,
+nvs_key,    data, nvs_keys,,         4K,    encrypted
+otadata,    data, ota,     ,         8K,
+phy_init,   data, phy,     ,         4K,
+factory,    app,  factory, 0x20000,  4M,
+ota_0,      app,  ota_0,   ,         4M,
+ota_1,      app,  ota_1,   ,         4M,
 ```
 
 Set **Partition Table → Offset of partition table** to `0xb000` (44K), matching `sdkconfig.defaults`. Our bootloader grew to 40K with Secure Boot, then 44K with encryption. If it grows again, move the table and NVS together. This layout also supports unsecured builds.
@@ -220,18 +220,42 @@ Confirm **Secure Boot v2, Flash Encryption, and Secure Download Mode** are enabl
 
 ### 5.1 Build both firmware files
 
+For an already secured board, retain the Secure Boot settings from section 3.3 and the encryption settings from section 4.2 for **every subsequent build**. The local `sdkconfig` stores these choices; `sdkconfig.defaults` deliberately provides an unsecured baseline. If `sdkconfig` is deleted or regenerated, restore the security settings through `idf.py menuconfig` before building. Changing the build configuration does not disable security already activated in the board's eFuses.
+
+In particular, check that the local configuration includes:
+
+```ini
+CONFIG_SECURE_BOOT=y
+CONFIG_SECURE_BOOT_V2_ENABLED=y
+CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES=y
+CONFIG_SECURE_BOOT_SIGNING_KEY="security/secure_boot_v2/secure_boot_signing_key.pem"
+CONFIG_SECURE_FLASH_ENC_ENABLED=y
+```
+
+Continue using the original signing and device-specific encryption keys. Routine updates do not require generating new keys or repeating the initial eFuse provisioning.
+
 ```bash
 idf.py build
 ```
 
-With Flash Encryption enabled, the post-build step uses your host key and the factory offset from the partition table to produce:
+With Secure Boot signing and Flash Encryption enabled, ESP-IDF signs the application first. The post-build step then uses your host encryption key and the factory offset from the partition table to produce:
 
 | File | Use |
 | :--- | :--- |
 | `build/firmware-v0.5.bin` | Signed application; also copied to `ota-server/bin/` when that directory exists |
-| `build/firmware-v0.5-factory-encrypted.bin` | Signed application, then encrypted for the factory partition at 128K (`0x20000`) |
+| `build/firmware-v0.5-factory-encrypted.bin` | Signed application, then encrypted for the factory partition at `0x20000` (128K) |
 
-Filenames use `v` followed by `FIRMWARE_VERSION` from [firmware.hpp](../components/app_cmn/include/app/cfg/firmware.hpp). Host encryption depends on the destination address. The encrypted factory image must be written at 128K.
+Filenames use `v` followed by `FIRMWARE_VERSION` from [firmware.hpp](../components/app_cmn/include/app/cfg/firmware.hpp). Host encryption depends on the destination address. The encrypted factory image must be written at `0x20000`.
+
+Verify the signature of the signed, unencrypted application before flashing or serving an OTA update:
+
+```bash
+python -m espsecure verify-signature --version 2 \
+  --keyfile security/secure_boot_v2/secure_boot_signing_key.pem \
+  build/firmware-v0.5.bin
+```
+
+Expect a valid RSA signature block and successful verification using the supplied key. Successful generation of the encrypted factory image alone does **not** confirm that its input was signed: Flash Encryption can encrypt an unsigned application too. The installed secure bootloader will reject that image with messages such as `No signature block generated for valid scheme`, `image valid, signature bad`, and `Factory app partition is not bootable`. Restore signing with the original key, rebuild, verify the signature, and reflash the factory image through section 5.2.
 
 ### 5.2 Flash through VS Code's custom task
 
@@ -239,13 +263,15 @@ Set the serial port with **ESP-IDF: Select Port to Use**. Add this setting to yo
 
 ```json
 {
-  "idf.customTask": "python -m esptool --chip esp32s3 --port \"${config:idf.port}\" --baud 460800 --no-stub --after hard-reset write-flash --force --flash-size 16MB $((128 * 1024)) \"build/firmware-v0.5-factory-encrypted.bin\""
+  "idf.customTask": "python -m esptool --chip esp32s3 --port \"${config:idf.port}\" --baud 460800 --no-stub --after hard-reset write-flash --force --flash-size 16MB 0x20000 \"build/firmware-v0.5-factory-encrypted.bin\""
 }
 ```
 
-The task uses `$((128 * 1024))` because esptool addresses do not accept a literal `128K`. `--no-stub` selects the ROM loader; `--force` permits the prepared ciphertext; `--after hard-reset` restarts the board.
+The task uses `0x20000` to match the factory offset in `partitions.csv` and boot logs. `--no-stub` selects the ROM loader; `--force` permits the prepared ciphertext; `--after hard-reset` restarts the board.
 
 The task updates factory only; it does not change an OTA-selected boot partition.
+
+Before erasing OTA fallback images, confirm that the signed factory image boots successfully. Clearing `otadata` selects factory; it does not make an unsigned factory image bootable.
 
 Before executing the custom task, **stop any monitor using the selected serial port**. In the IDF Monitor terminal, press **Ctrl+]** and wait for it to exit. Pausing log output does not release the port. Also close any other serial terminal connected to that device.
 

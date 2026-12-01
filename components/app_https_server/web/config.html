@@ -77,7 +77,8 @@
 
         #firmwareBox,
         #statusBox,
-        #sensorBox {
+        #sensorBox,
+        #mqttConfigBox {
             margin-bottom: 1rem;
             padding: 0.75rem;
             border-radius: 6px;
@@ -92,7 +93,8 @@
 
         #firmwareBox>div,
         #statusBox>div,
-        #sensorBox>div {
+        #sensorBox>div,
+        #mqttConfigBox>div {
             margin: 0.4rem 0;
         }
 
@@ -113,6 +115,12 @@
         .small {
             font-size: 0.9rem;
             color: #666;
+        }
+
+        .copyable {
+            font-family: ui-monospace, Consolas, monospace;
+            -webkit-user-select: all;
+            user-select: all;
         }
     </style>
 </head>
@@ -183,6 +191,15 @@
         <div class="section">
             <h2>MQTT</h2>
 
+            <div id="mqttConfigBox">
+                <div><strong>Mutual TLS:</strong> <span id="mqtt_use_mtls">-</span></div>
+                <div><strong>Publish QoS:</strong> <span id="mqtt_qos">-</span></div>
+                <div><strong>Client ID:</strong> <span id="mqtt_client_id">-</span></div>
+                <div><strong>BME280 Publish Topic:</strong> <span id="mqtt_topic_bme280">-</span></div>
+                <div><strong>DS18B20 Publish Topic:</strong> <span id="mqtt_topic_ds18b20">-</span></div>
+                <div><strong>TL136 Publish Topic:</strong> <span id="mqtt_topic_tl136">-</span></div>
+            </div>
+
             <div class="row">
                 <label for="mqtt_uri">Broker URI</label>
                 <input id="mqtt_uri" name="mqtt_uri" type="text" maxlength="192" autocomplete="off"
@@ -191,7 +208,7 @@
             </div>
 
             <div class="row">
-                <label for="mqtt_broker_cert">Broker Certificate PEM</label>
+                <label for="mqtt_broker_cert">Broker CA Certificate PEM</label>
                 <textarea id="mqtt_broker_cert" name="mqtt_broker_cert"
                     placeholder="-----BEGIN CERTIFICATE-----&#10;...&#10;-----END CERTIFICATE-----"></textarea>
                 <div class="small">Paste the PEM certificate that the ESP32 should trust for the MQTT broker.</div>
@@ -276,8 +293,8 @@
 
             <div class="row">
                 <label for="bme280_probe_interval_ms">Sample Probe Interval (ms)</label>
-                <input id="bme280_probe_interval_ms" name="bme280_probe_interval_ms" type="number"
-                    min="1000" max="3600000" step="100">
+                <input id="bme280_probe_interval_ms" name="bme280_probe_interval_ms" type="number" min="1000"
+                    max="3600000" step="100">
             </div>
 
             <div class="row">
@@ -323,14 +340,15 @@
             <div class="row">
                 <label for="ds18b20_address">1-Wire Device Address</label>
                 <input id="ds18b20_address" name="ds18b20_address" type="text" maxlength="18"
-                    pattern="(0[xX])?[0-9a-fA-F]{1,16}" autocomplete="off" placeholder="0x140B257667B73A28">
-                <div class="small">64-bit hexadecimal ROM address, with or without the 0x prefix.</div>
+                    pattern="(0[xX])?[0-9a-fA-F]{1,16}" autocomplete="off" placeholder="Not configured">
+                <div class="small">64-bit hexadecimal ROM address, with or without the 0x prefix. Leave empty if not
+                    configured.</div>
             </div>
 
             <div class="row">
                 <label for="ds18b20_probe_interval_ms">Temperature Probe Interval (ms)</label>
-                <input id="ds18b20_probe_interval_ms" name="ds18b20_probe_interval_ms" type="number"
-                    min="1000" max="3600000" step="100">
+                <input id="ds18b20_probe_interval_ms" name="ds18b20_probe_interval_ms" type="number" min="1000"
+                    max="3600000" step="100">
             </div>
         </div>
 
@@ -339,9 +357,10 @@
 
             <div class="row">
                 <label for="tl136_ai_converter_address">Converter Modbus Address</label>
-                <input id="tl136_ai_converter_address" name="tl136_ai_converter_address" type="number"
-                    min="1" max="247" step="1">
-                <div class="small">Address of the R4CVA02 to contact. This does not change the converter's own address.</div>
+                <input id="tl136_ai_converter_address" name="tl136_ai_converter_address" type="number" min="1" max="247"
+                    step="1">
+                <div class="small">Address of the R4CVA02 to contact. This does not change the converter's own address.
+                </div>
             </div>
 
             <div class="row">
@@ -354,22 +373,23 @@
 
             <div class="row">
                 <label for="tl136_ai_converter_calibration">Converter Calibration Factor</label>
-                <input id="tl136_ai_converter_calibration" name="tl136_ai_converter_calibration" type="number"
-                    min="1" max="65535" step="1" value="1000">
-                <div class="small">1000 leaves the current reading unchanged; 1010 increases it by 1%, 990 decreases it by 1%.</div>
+                <input id="tl136_ai_converter_calibration" name="tl136_ai_converter_calibration" type="number" min="1"
+                    max="65535" step="1" value="1000">
+                <div class="small">1000 leaves the current reading unchanged; 1010 increases it by 1%, 990 decreases it
+                    by 1%.</div>
 
             </div>
 
             <div class="row">
                 <label for="tl136_probe_interval_ms">Water Level Probe Interval (ms)</label>
-                <input id="tl136_probe_interval_ms" name="tl136_probe_interval_ms" type="number"
-                    min="1000" max="3600000" step="100">
+                <input id="tl136_probe_interval_ms" name="tl136_probe_interval_ms" type="number" min="1000"
+                    max="3600000" step="100">
             </div>
 
             <div class="row">
                 <label for="tl136_full_scale_water_level_mm">Full-Scale Water Level (mm)</label>
-                <input id="tl136_full_scale_water_level_mm" name="tl136_full_scale_water_level_mm" type="number"
-                    min="1" max="65535" step="1" value="2000">
+                <input id="tl136_full_scale_water_level_mm" name="tl136_full_scale_water_level_mm" type="number" min="1"
+                    max="65535" step="1" value="2000">
                 <div class="small">Sensor rating at 20 mA; 4 mA corresponds to zero. Use 2000 for a 0–2 m sensor.</div>
             </div>
         </div>
@@ -379,6 +399,7 @@
             <button type="button" id="reloadBtn">Reload Current Values</button>
             <button type="button" id="otaBtn">Start OTA</button>
             <button type="button" id="restartBtn">Restart</button>
+            <button type="button" id="logoutBtn">Logout</button>
         </div>
     </form>
 
@@ -610,6 +631,18 @@
                 }
 
                 if (data.mqtt) {
+                    setText('mqtt_use_mtls', data.mqtt.use_mtls === true ? 'On' :
+                        data.mqtt.use_mtls === false ? 'Off' : '-');
+                    const qosLabels = {
+                        0: '0 (at most once)',
+                        1: '1 (at least once)',
+                        2: '2 (exactly once)'
+                    };
+                    setText('mqtt_qos', qosLabels[data.mqtt.qos]);
+                    setText('mqtt_client_id', data.mqtt.client_id, 'copyable');
+                    setText('mqtt_topic_bme280', data.mqtt.topic_bme280, 'copyable');
+                    setText('mqtt_topic_ds18b20', data.mqtt.topic_ds18b20, 'copyable');
+                    setText('mqtt_topic_tl136', data.mqtt.topic_tl136, 'copyable');
                     setValue('mqtt_uri', data.mqtt.uri);
                     setValue('mqtt_broker_cert', data.mqtt.broker_cert);
                 }
@@ -637,7 +670,8 @@
                 }
 
                 if (data.ds18b20) {
-                    setValue('ds18b20_address', data.ds18b20.address);
+                    const address = data.ds18b20.address;
+                    setValue('ds18b20_address', address === '0x0000000000000000' ? '' : address);
                     setValue('ds18b20_probe_interval_ms', data.ds18b20.probe_interval_ms);
                 }
 
@@ -683,6 +717,12 @@
         }
 
         async function restart() {
+            const button = document.getElementById('restartBtn');
+            if (button.disabled) {
+                return;
+            }
+
+            button.disabled = true;
             try {
                 setText('infoStatus', 'Restarting...', '');
 
@@ -700,6 +740,50 @@
             }
             catch (err) {
                 setText('infoStatus', 'Failed to restart: ' + err.message, 'err');
+            }
+            finally {
+                button.disabled = false;
+            }
+        }
+
+        async function logout() {
+            const button = document.getElementById('logoutBtn');
+            if (button.disabled) {
+                return;
+            }
+
+            button.disabled = true;
+            try {
+                setText('infoStatus', 'Logging out...', '');
+
+                const response = await new Promise((resolve, reject) => {
+                    const request = new XMLHttpRequest();
+                    // Supply invalid credentials through the browser's authentication mechanism.
+                    // Whether this replaces cached Basic credentials depends on the browser.
+                    request.open('POST', '/logout', true, 'logout', 'logout');
+                    request.setRequestHeader('Cache-Control', 'no-store');
+                    request.timeout = 15000;
+                    request.onload = () => resolve(request);
+                    request.onerror = () => reject(new Error('Could not reach the device. Please try again.'));
+                    request.ontimeout = () => reject(new Error('The device did not respond. Please try again.'));
+                    request.send();
+                });
+
+                // Authentication rejection is the expected result of the logout request.
+                if (response.status !== 401 && response.status !== 403) {
+                    throw new Error('POST /logout failed with HTTP ' + response.status);
+                }
+
+                // Clear the configuration document and display the sign-in page returned by the device.
+                document.open();
+                document.write(response.responseText);
+                document.close();
+            }
+            catch (err) {
+                setText('infoStatus', 'Failed to log out: ' + err.message, 'err');
+            }
+            finally {
+                button.disabled = false;
             }
         }
 
@@ -722,6 +806,7 @@
         document.getElementById('reloadBtn').addEventListener('click', loadStatus);
         document.getElementById('otaBtn').addEventListener('click', startOTA);
         document.getElementById('restartBtn').addEventListener('click', restart);
+        document.getElementById('logoutBtn').addEventListener('click', logout);
 
         window.addEventListener('load', function () {
             updateSntpControls();

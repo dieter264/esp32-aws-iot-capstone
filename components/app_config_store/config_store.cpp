@@ -24,6 +24,7 @@ namespace app::cfg
 
         state_->initWifiManagerApConfig();
         state_->initHttpsServerConfig();
+        state_->initMqttClientConfig();
         state_->initSntpClientConfig();
         state_->initDeviceManagerConfig();
         state_->initBme280Config();

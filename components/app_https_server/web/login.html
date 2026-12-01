@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ESP32 Sign In</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            line-height: 1.4;
+        }
+
+        dialog {
+            width: min(360px, calc(100% - 4rem));
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            padding: 1.5rem;
+        }
+
+        dialog::backdrop {
+            background: #0005;
+        }
+
+        h1 {
+            margin-top: 0;
+            font-size: 1.5rem;
+        }
+
+        label {
+            display: block;
+            font-weight: bold;
+            margin-bottom: 0.25rem;
+        }
+
+        input {
+            width: 100%;
+            padding: 0.5rem;
+            box-sizing: border-box;
+        }
+
+        button {
+            padding: 0.65rem 1rem;
+            cursor: pointer;
+        }
+
+        #loginError {
+            color: #a00000;
+            min-height: 1.4em;
+        }
+    </style>
+</head>
+
+<body>
+    <noscript>Enable JavaScript to sign in and configure this device.</noscript>
+    <dialog id="loginDialog" aria-labelledby="loginTitle" aria-describedby="loginHint">
+        <form id="loginForm" method="dialog">
+            <h1 id="loginTitle">ESP32 Configuration</h1>
+            <p id="loginHint">Enter the device password to sign in.</p>
+            <label for="loginPassword">Password</label>
+            <input id="loginPassword" type="password" autocomplete="current-password" required autofocus>
+            <p id="loginError" role="alert"></p>
+            <button id="loginButton" type="submit">Sign in</button>
+        </form>
+    </dialog>
+
+    <script>
+        const dialog = document.getElementById('loginDialog');
+        const password = document.getElementById('loginPassword');
+        const button = document.getElementById('loginButton');
+        const error = document.getElementById('loginError');
+
+        dialog.addEventListener('cancel', event => event.preventDefault());
+        dialog.showModal();
+
+        function showError(message) {
+            error.textContent = message;
+            button.disabled = false;
+            button.textContent = 'Sign in';
+            password.focus();
+            password.select();
+        }
+
+        document.getElementById('loginForm').addEventListener('submit', event => {
+            event.preventDefault();
+            if (button.disabled) {
+                return;
+            }
+
+            button.disabled = true;
+            button.textContent = 'Signing in...';
+            error.textContent = '';
+
+            try {
+                // Let the browser handle Basic authentication and remember the credentials.
+                const request = new XMLHttpRequest();
+                request.open('GET', '/login', true, 'admin', password.value);
+                request.setRequestHeader('X-ESP32-Login', '');
+                request.timeout = 15000;
+                request.onload = () => {
+                    if (request.status === 200) {
+                        password.value = '';
+                        window.location.replace('/config');
+                    } else if (request.status === 403) {
+                        showError('Incorrect password. Please try again.');
+                    } else {
+                        showError('Sign-in failed with HTTP ' + request.status + '. Please try again.');
+                    }
+                };
+                request.onerror = () => showError('Could not reach the device. Please try again.');
+                request.ontimeout = () => showError('The device did not respond. Please try again.');
+                request.send();
+            }
+            catch (err) {
+                showError(err.message);
+            }
+        });
+    </script>
+</body>
+
+</html>

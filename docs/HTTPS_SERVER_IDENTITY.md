@@ -83,22 +83,17 @@ openssl x509 -in components/app_https_server/certs/server.crt -noout \
   -subject -dates -ext subjectAltName,extendedKeyUsage
 ```
 
-### Example: private CA and device certificate
+<a id="example-private-ca-and-device-certificate"></a>
 
-The commands below create the CA files in `security/ca_secrets/` and the server files directly in `components/app_https_server/certs/`. Both directories must be excluded from Git. Set `device_hostname` to the exact menuconfig hostname without `.local`. Replace `192.168.4.1` if direct access uses a different IP address; omit the IP SAN if only hostname access is needed. The CA commands prompt for a passphrase to protect `ca.key`.
+### Example: device certificate signed by the shared CA
+
+First create or reuse the CA described in [Shared Local Certificate Authority](CA.md). Its files stay in `security/ca_secrets/`; the same CA can also sign the local Mosquitto broker's separate server certificate.
+
+The commands below create the device's server files directly in `components/app_https_server/certs/`, which is ignored by Git. Set `device_hostname` to the exact menuconfig hostname without `.local`. Replace `192.168.4.1` if direct access uses a different IP address; omit the IP SAN if only hostname access is needed. Signing prompts for the CA key's passphrase.
 
 ```bash
 device_hostname=esp32-cistern-monitor
-mkdir -p security/ca_secrets components/app_https_server/certs
-
-# Create a private CA with an encrypted private key.
-openssl genpkey -algorithm RSA -aes-256-cbc \
-  -pkeyopt rsa_keygen_bits:3072 -out security/ca_secrets/ca.key
-openssl req -x509 -new -sha256 -days 3650 \
-  -key security/ca_secrets/ca.key -out security/ca_secrets/ca.crt \
-  -subj "/CN=ESP32-S3 Private CA" \
-  -addext "basicConstraints=critical,CA:TRUE" \
-  -addext "keyUsage=critical,keyCertSign,cRLSign"
+mkdir -p components/app_https_server/certs
 
 # Create a device-specific server key and CSR.
 openssl genpkey -algorithm RSA \
@@ -123,7 +118,7 @@ openssl x509 -req -in components/app_https_server/certs/server.csr \
   -days 365 -sha256 -extfile components/app_https_server/certs/server-ext.cnf
 ```
 
-Generate the CA once and retain it for future certificate issuance. The server files are already in the build's expected location; rebuild to embed them. **Do not embed `ca.key`.**
+Reuse the CA for future certificate issuance. The server files are already in the build's expected location; rebuild to embed them. **Do not embed `ca.key`.**
 
 ### Client trust: the computer running the browser
 

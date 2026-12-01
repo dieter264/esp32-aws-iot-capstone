@@ -172,8 +172,8 @@ Boards running v0.1 or v0.3 need a full USB flash before using the v0.4 firmware
 
 | Item | v0.3 | v0.4 |
 | :--- | :--- | :--- |
-| Partition table offset | 32K (`0x8000`) | 44K (`0xb000`) |
-| NVS offset | 36K (`0x9000`) | 48K (`0xc000`) |
+| Partition table offset | `0x8000` (32K) | `0xb000` (44K) |
+| NVS offset | `0x9000` (36K) | `0xc000` (48K) |
 | NVS key partition | Absent | 4K, protected by Flash Encryption when enabled |
 
 Factory and OTA application slots remain 4 MiB, as in v0.3; v0.1 used 2 MiB slots. The HTTPS OTA path updates only the application. It cannot install the new bootloader or partition table, and a v0.4 application expects the table at its new offset. Do not use application-only OTA for this migration.
@@ -195,15 +195,7 @@ This flashes the bootloader, partition table, initial OTA data, and application.
 
 v0.5 retains the v0.4 partition layout and persisted configuration format. Once the device has the v0.4 layout, use the application-only OTA workflow below for subsequent updates that keep the same layout. Keep the existing hardware-security settings and signing keys where enabled. mDNS hostname access does not require replacing the device HTTPS certificate. For certificate-validated hostname access, the certificate must cover the configured `.local` name; see [HTTPS Server Identity](../docs/HTTPS_SERVER_IDENTITY.md).
 
-Example workflow:
-
-```text
-1. Set FIRMWARE_VERSION to version A.
-2. Build and flash version A.
-3. Set FIRMWARE_VERSION to version B.
-4. Run idf.py build.
-5. Use ota-server/bin/firmware-vB.bin for the OTA test.
-```
+Follow [Run OTA update test](#9-run-ota-update-test) for the version-A/version-B procedure.
 
 ## 6. Start HTTPS OTA server
 
@@ -265,37 +257,11 @@ The ESP32 should use certificate verification and must be configured to trust th
 
 Configure OTA via the ESP32 HTTPS configuration page.
 
-The general access procedure for the ESP32 configuration page is described in the top-level README.
+Follow [Runtime configuration](../README.md#7-runtime-configuration) in the top-level README to open the ESP32 configuration page and sign in.
 
 ### OTA URL
 
-Use:
-
-```text
-https://<OTA_SERVER_IP>:8443/bin/firmware-v0.5.bin
-```
-
-Example:
-
-```text
-https://192.168.178.68:8443/bin/firmware-v0.5.bin
-```
-
-The OTA server IP must match the `subjectAltName` in the generated server certificate.
-
-If the certificate was generated with:
-
-```text
-subjectAltName = IP:192.168.178.68
-```
-
-then the OTA URL must use:
-
-```text
-https://192.168.178.68:8443/bin/firmware-v0.5.bin
-```
-
-Using another IP address or a hostname will cause TLS server certificate verification to fail.
+Enter the URL verified in [Verify OTA binary URL](#7-verify-ota-binary-url). Use the server IP included in the certificate's `subjectAltName`; an IP-only certificate does not cover a hostname or a different IP.
 
 ### OTA server certificate
 
@@ -326,9 +292,9 @@ Recommended test procedure:
 2. Boot the ESP32 and verify that firmware metadata reports version A.
 3. Change FIRMWARE_VERSION to version B.
 4. Run idf.py build.
-5. Confirm that ota-server/bin/ contains firmware-B.bin.
+5. Confirm that ota-server/bin/ contains firmware-vB.bin.
 6. Start the HTTPS OTA server.
-7. Configure the ESP32 OTA URL for firmware-B.bin.
+7. Configure the ESP32 OTA URL for firmware-vB.bin.
 8. Trigger the OTA update.
 9. Wait for OTA download/write/reboot.
 10. After reboot, verify that firmware metadata reports version B.

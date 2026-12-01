@@ -116,11 +116,11 @@ namespace app::i2c::bme280
 namespace app::wm
 {
     /** Maximum Wi-Fi SSID size including its null terminator. */
-    constexpr size_t SSID_BUF_SIZE    = 33;
+    constexpr size_t SSID_BUF_SIZE = 33;
     /** Maximum Wi-Fi password size including its null terminator. */
-    constexpr size_t PASS_BUF_SIZE    = 64;
+    constexpr size_t PASS_BUF_SIZE = 64;
     /** IPv4 text buffer size including its null terminator. */
-    constexpr size_t STA_IP_SIZE      = 16;
+    constexpr size_t STA_IP_SIZE = 16;
     /** Sentinel used when no station RSSI measurement is available. */
     constexpr int8_t RSSI_INVALID_DBM = -127;
 
@@ -153,15 +153,12 @@ namespace app::wm
 
 namespace app::https
 {
-    /** Maximum Basic Authentication user name size including the terminator. */
-    constexpr size_t USER_BUF_SIZE = 32;
     /** Maximum Basic Authentication password size including the terminator. */
     constexpr size_t PASS_BUF_SIZE = 64;
 
     /** HTTPS Basic Authentication credentials; strings are null-terminated. */
     struct HttpsServerConfig
     {
-        char username[USER_BUF_SIZE] = {};
         char password[PASS_BUF_SIZE] = {};
     };
 }
@@ -169,7 +166,7 @@ namespace app::https
 namespace app::ota
 {
     /** Maximum OTA URL size including its null terminator. */
-    constexpr size_t URL_SIZE         = 193;
+    constexpr size_t URL_SIZE = 193;
     /** Reserved certificate capacity used by configuration validation. */
     constexpr size_t SERVER_CERT_SIZE = 2048;
 
@@ -184,20 +181,36 @@ namespace app::ota
 namespace app::mqtt
 {
     /** Maximum broker URI size including its null terminator. */
-    constexpr size_t URI_SIZE         = 193;
+    constexpr size_t URI_SIZE = 193;
     /** Reserved certificate capacity used by configuration validation. */
     constexpr size_t BROKER_CERT_SIZE = 2048;
+    /** Maximum client ID size including its null terminator. */
+    constexpr size_t CLIENT_ID_SIZE = 24;
+    /** Maximum size of the sensors topic level including its null terminator. */
+    constexpr size_t TOPIC_LEVEL_SIZE = 33;
 
-    /** MQTT broker URI and trusted broker certificate in PEM form. */
     struct MqttClientConfig
     {
         char uri[URI_SIZE]      = {};
         std::string broker_cert = {};
 
+        bool useMTLS                             = {};
+        uint8_t qos                              = {};
+        char clientID[CLIENT_ID_SIZE]            = {};
+        char topicLevelBme280[TOPIC_LEVEL_SIZE]  = {};
+        char topicLevelDs18b20[TOPIC_LEVEL_SIZE] = {};
+        char topicLevelTl136[TOPIC_LEVEL_SIZE]   = {};
+
         bool operator==(const MqttClientConfig &other) const
         {
             return (0 == strcmp(uri, other.uri)) &&
-                   (broker_cert == other.broker_cert);
+                   (broker_cert == other.broker_cert) &&
+                   (useMTLS == other.useMTLS) &&
+                   (0 == strcmp(clientID, other.clientID)) &&
+                   (0 == strcmp(topicLevelBme280, other.topicLevelBme280)) &&
+                   (0 == strcmp(topicLevelDs18b20, other.topicLevelDs18b20)) &&
+                   (0 == strcmp(topicLevelTl136, other.topicLevelTl136)) &&
+                   (qos == other.qos);
         }
 
         bool operator!=(const MqttClientConfig &other) const
@@ -210,7 +223,7 @@ namespace app::mqtt
 namespace app::sntp
 {
     /** Number of supported statically configured SNTP servers. */
-    constexpr size_t MAX_STATIC_SERVERS    = 2;
+    constexpr size_t MAX_STATIC_SERVERS = 2;
     /** Maximum SNTP host name size including its null terminator. */
     constexpr size_t SNTP_SERVER_NAME_SIZE = 64;
 

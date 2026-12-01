@@ -2,6 +2,7 @@
 
 #include <inttypes.h>
 #include <string>
+#include <variant>
 #include "esp_check.h"
 #include <esp_https_server.h>
 #include "mdns.h"
@@ -17,11 +18,14 @@ namespace app::https
 
     esp_err_t checkBasicAuth(httpd_req_t *);
 
+    esp_err_t uriHandlerGetRoot(httpd_req_t *);
+    esp_err_t uriHandlerGetLogin(httpd_req_t *);
     esp_err_t uriHandlerGetConfig(httpd_req_t *);
     esp_err_t uriHandlerPostConfig(httpd_req_t *);
     esp_err_t uriHandlerGetStatus(httpd_req_t *);
     esp_err_t uriHandlerPostOtaStart(httpd_req_t *);
     esp_err_t uriHandlerPostRestart(httpd_req_t *);
+    esp_err_t uriHandlerPostLogout(httpd_req_t *);
 
     struct ConfigFormData
     {
@@ -108,8 +112,52 @@ namespace app::https
     const char *mqttStateToString(app::mqtt::MqttState);
     const char *sntpStateToString(app::sntp::SntpState);
 
-    std::string jsonEscape(const char *);
-    std::string jsonEscape(const std::string &);
+    /**
+     * JSON string contents, escaped as needed, without surrounding quotes.
+     *
+     * Pointer and const-reference inputs are borrowed when no escaping is needed;
+     * otherwise the escaped result is owned. Treat these inputs as borrowed:
+     * their buffers must remain alive and unchanged while this object, any
+     * borrowing copies, or pointers returned by c_str() are used. Copying or
+     * moving a borrowing JsonText does not extend the source buffer's lifetime.
+     * A const JsonText does not protect its source from modification.
+     *
+     * A non-const std::string rvalue transfers ownership. To obtain an independent
+     * result from an existing string, pass an explicit std::string copy:
+     * @code
+     * const JsonText borrowed = source;              // Keep source alive and unchanged.
+     * const JsonText owned = std::string(source);    // Independent of source afterward.
+     * const JsonText moved = std::move(source);      // Transfers ownership from source.
+     * @endcode
+     * Never pass c_str() from a temporary string: that selects the pointer
+     * overload and may leave a dangling borrowed pointer after the statement.
+     *
+     * All inputs are treated as NUL-terminated text, including std::string inputs;
+     * embedded NUL characters terminate the text processed by this class.
+     */
+    class JsonText
+    {
+    public:
+        /** Borrow NUL-terminated text or own its escaped result; nullptr means empty. */
+        JsonText(const char *);
+
+        /** Borrow the string's buffer or own its escaped result; see lifetime rules above. */
+        JsonText(const std::string &);
+
+        /** Take ownership of a non-const rvalue; its source may be destroyed afterward. */
+        JsonText(std::string &&);
+
+        /**
+         * Return NUL-terminated JSON string contents. Owned pointers are valid until
+         * this object is destroyed, assigned to, or moved from. Borrowed pointers
+         * remain subject to the source buffer's lifetime and invalidation rules.
+         */
+        const char *c_str() const;
+
+    private:
+        std::variant<const char *, std::string> storage_;
+        void jsonEscape();
+    };
 
     const char *espErrorToString(int err_t);
 }

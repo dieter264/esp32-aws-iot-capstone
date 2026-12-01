@@ -1,8 +1,10 @@
 # Local MQTT TLS Test Broker
 
+> **Firmware build setting:** This README describes broker TLS without client-certificate authentication. In `idf.py menuconfig`, leave **Application Configuration → MQTT Client → Enable MQTT mutual TLS** (`CONFIG_APP_MC_USE_MTLS`) **unchecked** when building firmware for this setup. For mTLS, build with that checkbox **checked** and follow [MQTT Mutual TLS](../MQTT_MUTUAL_TLS.md) for the certificate and broker setup.
+
 This folder contains a minimal local Mosquitto setup for testing the ESP32 MQTT publish path with TLS.
 
-The general ESP32 setup, including Wi-Fi provisioning, AP access, sensor setup, SNTP setup, build and flash instructions, is described in the [top-level project README](../README.md).
+The general ESP32 setup, including Wi-Fi provisioning, AP access, sensor setup, SNTP setup, build and flash instructions, is described in the [top-level project README](../../README.md).
 
 This README only describes the local MQTT broker test setup.
 
@@ -27,19 +29,11 @@ ESP32-S3 firmware
 - Wi-Fi STA connection
 - local Mosquitto broker on the development machine or VM
 - TLS on port 8883
-- locally generated test CA
-- server certificate signed by the test CA
+- shared local private CA
+- broker-specific server certificate signed by that CA
+- server certificate verification using the configured CA certificate
 - no MQTT username/password
 - no client certificate
-```
-
-This matches the firmware MQTT design:
-
-```text
-- MQTT over TLS only
-- server certificate verification using configured CA certificate
-- no MQTT username/password
-- no client certificate authentication
 ```
 
 The Mosquitto broker runs on the development machine or VM. 
@@ -50,14 +44,12 @@ The Mosquitto broker runs on the development machine or VM.
 Expected folder structure:
 
 ```text
-mqtt-broker/
+mqtt-broker/mosquitto/
 ├── README.md
 ├── mosquitto.conf
+├── mosquitto_mtls.conf
 └── certs/
     ├── .gitkeep
-    ├── ca.crt
-    ├── ca.key
-    ├── ca.srl
     ├── server.crt
     ├── server.csr
     ├── server.ext
@@ -65,6 +57,10 @@ mqtt-broker/
 ```
 
 **Note:** The certificate files are generated locally and must not be committed to Git.
+
+The mTLS guide also stores the client identity (`client.crt`, `client.key`, `client.csr`, and `client.ext`) and the downloaded AWS server CA (`AmazonRootCA1.pem`) in `certs/`.
+
+The shared CA certificate, private key, and serial-number state stay in `security/ca_secrets/` in the trusted development environment; they are not part of the broker folder.
 
 ## 3. Install Mosquitto tools
 
@@ -86,13 +82,13 @@ openssl version
 ## 4. Create certificates
 
 ```bash
-cd mqtt-broker
+cd mqtt-broker/mosquitto
 ```
-Run the following commands from the `mqtt-broker/` folder.
+Run the following commands from the `mqtt-broker/mosquitto/` folder.
 
 The `certs/` folder already exists in the repo structure.
 
-Replace `<BROKER_IP>` with the IP address of the machine running Mosquitto. 
+Replace `<BROKER_IP>` with the IP address clients will use to reach the machine running Mosquitto, even if you generate the certificate on a different development machine.
 
 Example IP address:
 
@@ -102,23 +98,11 @@ Example IP address:
 
 The ESP32 MQTT URI must later use the same IP address that is written into the server certificate `subjectAltName`. Otherwise TLS server certificate verification will fail.
 
-### 4.1 Create local test CA
+### 4.1 Reuse the shared local CA
 
-```bash
-openssl req -x509 -newkey rsa:2048 -days 3650 -nodes \
-  -keyout certs/ca.key \
-  -out certs/ca.crt \
-  -subj "/CN=ESP32 MQTT Test CA"
-```
+Create or reuse the CA described in [Shared Local Certificate Authority](../../docs/CA.md). Use its public certificate directly at `../../security/ca_secrets/ca.crt` when running commands from `mqtt-broker/mosquitto/`.
 
-This creates:
-
-```text
-certs/ca.key
-certs/ca.crt
-```
-
-The CA certificate `ca.crt` is later copied into the ESP32 MQTT CA certificate configuration field.
+The content of that CA certificate is later entered into the ESP32 MQTT CA certificate configuration field. Keep the CA private key in its original location; use it only for signing in step 4.4. Generate a broker-specific key below.
 
 ### 4.2 Create server key and certificate signing request
 
@@ -127,6 +111,7 @@ openssl req -newkey rsa:2048 -nodes \
   -keyout certs/server.key \
   -out certs/server.csr \
   -subj "/CN=<BROKER_IP>"
+chmod 600 certs/server.key
 ```
 This creates:
 
@@ -143,6 +128,9 @@ For an IP-based MQTT URI, use:
 
 ```bash
 cat > certs/server.ext <<EOF_EXT
+basicConstraints = critical,CA:FALSE
+keyUsage = critical,digitalSignature,keyEncipherment
+extendedKeyUsage = serverAuth
 subjectAltName = IP:<BROKER_IP>
 EOF_EXT
 ```
@@ -155,13 +143,15 @@ certs/server.ext
 
 ### 4.4 Sign server certificate
 
+Run this in the trusted development environment with access to the shared CA files. OpenSSL prompts for the CA key's passphrase.
+
 ```bash
 openssl x509 -req -in certs/server.csr \
-  -CA certs/ca.crt \
-  -CAkey certs/ca.key \
-  -CAcreateserial \
+  -CA ../../security/ca_secrets/ca.crt \
+  -CAkey ../../security/ca_secrets/ca.key \
+  -CAserial ../../security/ca_secrets/ca.srl -CAcreateserial \
   -out certs/server.crt \
-  -days 3650 \
+  -days 365 -sha256 \
   -extfile certs/server.ext
 ```
 
@@ -169,49 +159,40 @@ This creates:
 
 ```text
 certs/server.crt
-certs/ca.srl
+../../security/ca_secrets/ca.srl (created or updated)
 ```
+
+Verify the certificate chain, server purpose, and broker IP:
+
+```bash
+openssl verify -CAfile ../../security/ca_secrets/ca.crt -purpose sslserver \
+  -verify_ip <BROKER_IP> certs/server.crt
+```
+
+Expected result: `certs/server.crt: OK`.
+
+If you generated the files on a development machine, transfer the two files listed below to the broker machine. The certificate's `subjectAltName` must already contain that broker's IP address, as used by clients. If the broker IP changes, issue a new certificate with the correct IP before using it. The server private key itself is not tied to an IP address. Keep the CA private key in the trusted development environment.
 
 The broker uses:
 
 ```text
-certs/ca.crt
 certs/server.crt
 certs/server.key
 ```
 
-The ESP32 uses only:
+The ESP32 uses only the public CA certificate:
 
 ```text
-certs/ca.crt
+../../security/ca_secrets/ca.crt
 ```
 
 ## 5. Start Mosquitto
 
-The local broker configuration is stored in:
+The supplied [mosquitto.conf](mosquitto.conf) listens on port `8883`, loads `certs/server.crt` and `certs/server.key`, and allows clients without a certificate or MQTT username/password.
 
-```text
-mqtt-broker/mosquitto.conf
-```
+With `require_certificate false`, the broker does not verify client certificates and needs no `cafile`. The ESP32 and subscriber use the public CA certificate to verify the broker; see the [Mosquitto TLS configuration reference](https://mosquitto.org/man/mosquitto-conf-5.html).
 
-Expected minimal configuration:
-
-```conf
-listener 8883 0.0.0.0
-protocol mqtt
-
-cafile certs/ca.crt
-certfile certs/server.crt
-keyfile certs/server.key
-
-require_certificate false
-allow_anonymous true
-
-log_type all
-connection_messages true
-```
-
-Start Mosquitto from the `mqtt-broker/` folder:
+Start Mosquitto from the `mqtt-broker/mosquitto/` folder:
 
 ```bash
 mosquitto -c mosquitto.conf -v
@@ -240,7 +221,7 @@ ss -lntp | grep 8883
 Open a second terminal and run:
 
 ```bash
-cd mqtt-broker
+cd mqtt-broker/mosquitto
 ```
 
 Subscribe to all topics:
@@ -249,7 +230,7 @@ Subscribe to all topics:
 mosquitto_sub \
   -h <BROKER_IP> \
   -p 8883 \
-  --cafile certs/ca.crt \
+  --cafile ../../security/ca_secrets/ca.crt \
   -t '#' \
   -v
 ```
@@ -258,7 +239,7 @@ mosquitto_sub \
 
 Configure MQTT via the ESP32 HTTPS configuration page.
 
-The general access procedure for the ESP32 configuration page is described in the top-level README.
+Follow [Runtime configuration](../../README.md#7-runtime-configuration) in the top-level README to open the ESP32 configuration page and sign in.
 
 ### Broker URI
 
@@ -274,28 +255,14 @@ Example:
 mqtts://192.168.178.68:8883
 ```
 
-The broker IP must match the `subjectAltName` in the generated server certificate.
-
-If the certificate was generated with:
-
-```text
-subjectAltName = IP:192.168.178.68
-```
-
-then the ESP32 broker URI must use:
-
-```text
-mqtts://192.168.178.68:8883
-```
-
-Using another IP address or a hostname will cause TLS server certificate verification to fail.
+Use the broker IP included in the certificate's `subjectAltName`; an IP-only certificate does not cover a hostname or a different IP.
 
 ### CA certificate
 
 Copy the complete content of:
 
 ```text
-mqtt-broker/certs/ca.crt
+security/ca_secrets/ca.crt
 ```
 
 into the ESP32 MQTT CA certificate configuration field.
@@ -314,7 +281,7 @@ Save the configuration and wait for the MQTT component to reload the configurati
 
 With fresh NVS configuration and the default build settings, all sensors are disabled. On the HTTPS configuration page, enable each sensor connected to the board and save its settings. For the DS18B20, enter its matching 64-bit ROM address. For the TL136, set the R4CVA02 address and input channel to match the wiring.
 
-Check the active-device state and sensor readings on the configuration page before expecting MQTT messages. Wiring and supply details are documented in [docs/HARDWARE.md](../docs/HARDWARE.md).
+Check the active-device state and sensor readings on the configuration page before expecting MQTT messages. Wiring and supply details are documented in [docs/HARDWARE.md](../../docs/HARDWARE.md).
 
 ## Expected result
 
@@ -339,7 +306,7 @@ MQTT publishes the corresponding sensor JSON
 | DS18B20 | `devices/001-esp32s3/02-ds18b20` |
 | TL136 | `devices/001-esp32s3/03-tl136` |
 
-The device identifier and topics are currently fixed in the firmware. Messages use QoS 0 with the MQTT retain flag disabled. Start the subscriber before waiting for the next sensor event; the broker does not replay these messages to a new subscriber.
+The table shows the default topics. Client ID, topic suffixes, and QoS are build-time settings under **Application Configuration → MQTT Client** in `idf.py menuconfig`; the default QoS is `0`. The MQTT retain flag is disabled. Start the subscriber before waiting for the next sensor event; the broker does not replay these messages to a new subscriber.
 
 | Data field | Interpretation |
 |---|---|
@@ -420,7 +387,7 @@ The configured CA certificate is malformed, incomplete, or not a PEM certificate
 Fix:
 
 ```text
-Copy the complete content of certs/ca.crt, including BEGIN/END CERTIFICATE lines.
+Copy the complete content of security/ca_secrets/ca.crt, including BEGIN/END CERTIFICATE lines.
 ```
 
 ### Certificate verification fails

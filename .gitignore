@@ -79,12 +79,9 @@ Desktop.ini
 # User-specific configuration files
 *.user
 *.workspace # General workspace files, can be from various tools
-components/app_https_server/certs/
-ota-server/certs/*.pem
-ota-server/bin/*.bin
-mqtt-broker/certs/*.key
-mqtt-broker/certs/*.crt
-mqtt-broker/certs/*.csr
-mqtt-broker/certs/*.srl
-mqtt-broker/certs/*.ext
+components/app_https_server/certs/*
+components/app_mqtt_client/certs/*
+mqtt-broker/mosquitto/certs/*
+ota-server/certs/*
+ota-server/bin/*
 security/

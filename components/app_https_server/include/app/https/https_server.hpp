@@ -59,5 +59,8 @@ namespace app::https
 
         esp_err_t init_mdns_service();
         void fini_mdns_service();
+
+        esp_err_t init_http_service();
+        void fini_http_service();
     };
 }

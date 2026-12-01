@@ -73,6 +73,7 @@ namespace app::cfg
 
         void initWifiManagerApConfig();
         void initHttpsServerConfig();
+        void initMqttClientConfig();
         void initSntpClientConfig();
         void initDeviceManagerConfig();
         void initBme280Config();
